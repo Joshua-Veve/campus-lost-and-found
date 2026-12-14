@@ -822,9 +822,29 @@
 }
 
 .conv-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   font-weight: 700;
   font-size: 1rem;
   color: var(--color-text);
+}
+
+.conv-unread-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--color-primary);
+  flex-shrink: 0;
+}
+
+.conv-row.is-unread {
+  border-color: #CFCFCF;
+}
+
+.conv-row.is-unread .conv-preview {
+  color: var(--color-text);
+  font-weight: 600;
 }
 
 .conv-time {

@@ -14,6 +14,7 @@ import {
   subscribeMessages,
 } from '../services/messagesService';
 import { formatMessageTime, getFirstName, getFriendlyFirestoreError } from '../utils/errorMessages';
+import { getConvUpdatedMs, markConversationSeen, markSelfSent } from '../utils/unreadMessages';
 
 export function ChatPage() {
   const { convId } = useParams();
@@ -77,6 +78,12 @@ export function ChatPage() {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages.length]);
 
+  useEffect(() => {
+    if (!user?.uid || !convId) return;
+    const convMs = getConvUpdatedMs(conversation);
+    markConversationSeen(user.uid, convId, Math.max(Date.now(), convMs));
+  }, [user?.uid, convId, conversation, messages.length]);
+
   const otherUid = (conversation?.participants || []).find((id) => id !== user?.uid);
   const otherFirstName = getFirstName(
     (otherUid && conversation?.participantNames?.[otherUid]) || 'Campus Member'
@@ -89,6 +96,7 @@ export function ChatPage() {
 
     setSending(true);
     try {
+      markSelfSent(user.uid, convId);
       await sendMessage({ convId, senderUid: user.uid, text });
       setDraft('');
       inputRef.current?.focus();

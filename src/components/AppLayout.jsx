@@ -1,9 +1,18 @@
-import { Outlet, useNavigate } from 'react-router-dom';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import { useOnlineStatus } from '../hooks/useOnlineStatus';
 import { useToast } from '../hooks/useToast';
 import { logoutUser } from '../services/authService';
+import { subscribeUserConversations } from '../services/messagesService';
 import { getFirstName } from '../utils/errorMessages';
+import {
+  getConvUpdatedMs,
+  getSeenMap,
+  isConversationUnread,
+  subscribeSeenUpdates,
+  wasRecentlySentByMe,
+} from '../utils/unreadMessages';
 import { BottomNav } from './BottomNav';
 import { Header } from './Header';
 import { OfflineBanner } from './OfflineBanner';
@@ -13,6 +22,69 @@ export function AppLayout() {
   const isOnline = useOnlineStatus();
   const { showToast } = useToast();
   const navigate = useNavigate();
+  const location = useLocation();
+
+  const [conversations, setConversations] = useState([]);
+  const [seenTick, setSeenTick] = useState(0);
+  const prevUpdatedRef = useRef(new Map());
+  const initializedRef = useRef(false);
+
+  const activeConvId = location.pathname.startsWith('/messages/')
+    ? location.pathname.slice('/messages/'.length).split('/')[0]
+    : null;
+
+  const activeConvIdRef = useRef(activeConvId);
+  activeConvIdRef.current = activeConvId;
+
+  useEffect(() => {
+    return subscribeSeenUpdates(() => setSeenTick((t) => t + 1));
+  }, []);
+
+  useEffect(() => {
+    initializedRef.current = false;
+    prevUpdatedRef.current = new Map();
+
+    if (!user?.uid) {
+      setConversations([]);
+      return () => {};
+    }
+
+    return subscribeUserConversations(user.uid, (list) => {
+      setConversations(list);
+
+      if (!initializedRef.current) {
+        initializedRef.current = true;
+        const map = new Map();
+        list.forEach((conv) => map.set(conv.id, getConvUpdatedMs(conv)));
+        prevUpdatedRef.current = map;
+        return;
+      }
+
+      list.forEach((conv) => {
+        const nextMs = getConvUpdatedMs(conv);
+        const prevMs = prevUpdatedRef.current.get(conv.id) || 0;
+        if (nextMs > prevMs && conv.lastMessage) {
+          const isOpen = activeConvIdRef.current === conv.id;
+          if (!isOpen && !wasRecentlySentByMe(user.uid, conv.id)) {
+            const otherUid = (conv.participants || []).find((id) => id !== user.uid);
+            const senderName = getFirstName(
+              (otherUid && conv.participantNames?.[otherUid]) || 'Campus Member'
+            );
+            showToast(`New message from ${senderName}: "${conv.lastMessage}"`);
+          }
+        }
+        prevUpdatedRef.current.set(conv.id, nextMs);
+      });
+    });
+  }, [user?.uid, showToast]);
+
+  const unreadCount = useMemo(() => {
+    if (!user?.uid) return 0;
+    const seenMap = getSeenMap(user.uid);
+    return conversations.filter((conv) =>
+      isConversationUnread(conv, user.uid, seenMap, activeConvId)
+    ).length;
+  }, [conversations, user?.uid, activeConvId, seenTick]);
 
   const handleLogout = async () => {
     try {
@@ -45,7 +117,7 @@ export function AppLayout() {
         <Outlet />
       </main>
 
-      <BottomNav />
+      <BottomNav unreadCount={unreadCount} />
     </div>
   );
 }
