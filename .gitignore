@@ -1,0 +1,10 @@
+node_modules
+dist
+dist-ssr
+*.local
+*-debug.log
+.firebase
+.vercel
+.env
+.env.local
+.vercel
