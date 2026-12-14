@@ -60,9 +60,9 @@ export function HomePage() {
     ).length;
     const returnedCount = items.filter((item) => item.status === 'returned').length;
     return [
-      { label: 'Items reported', value: items.length, caption: 'Total campus posts' },
-      { label: 'Active posts', value: activeCount, caption: 'Open lost & found' },
-      { label: 'Returned', value: returnedCount, caption: 'Reunited safely' },
+      { label: 'Reported', value: items.length, caption: 'Campus posts' },
+      { label: 'Active', value: activeCount, caption: 'Still open' },
+      { label: 'Returned', value: returnedCount, caption: 'Reunited' },
     ];
   }, [items]);
 

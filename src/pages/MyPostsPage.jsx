@@ -47,9 +47,9 @@ export function MyPostsPage() {
     const active = items.filter((i) => i.status === 'lost' || i.status === 'found').length;
     const returned = items.filter((i) => i.status === 'returned').length;
     return [
-      { label: 'Total posts', value: items.length, caption: 'All your reports' },
+      { label: 'Posted', value: items.length, caption: 'Your reports' },
       { label: 'Active', value: active, caption: 'Still open' },
-      { label: 'Returned', value: returned, caption: 'Completed' },
+      { label: 'Returned', value: returned, caption: 'Reunited' },
     ];
   }, [items]);
 

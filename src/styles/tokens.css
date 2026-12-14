@@ -63,7 +63,8 @@
   --touch-target: 44px;
   --control-height: 52px;
   --header-height: 72px;
-  --floating-nav-clearance: 116px;
+  --floating-nav-height: 82px;
+  --floating-nav-clearance: calc(var(--floating-nav-height) + 24px + env(safe-area-inset-bottom, 0px));
 
   /* Motion */
   --transition-fast: 170ms cubic-bezier(0.22, 1, 0.36, 1);
