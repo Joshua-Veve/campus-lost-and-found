@@ -116,7 +116,7 @@ export function AuthPage() {
                     d="M21.35 11.1h-9.18v2.98h5.27c-.23 1.38-1.46 4.04-5.27 4.04-3.17 0-5.76-2.63-5.76-5.87s2.59-5.87 5.76-5.87c1.81 0 3.02.77 3.71 1.43l2.53-2.44C16.79 3.86 14.69 3 12.17 3 7.1 3 3 7.11 3 12.25s4.1 9.25 9.17 9.25c5.29 0 8.8-3.72 8.8-8.95 0-.6-.06-1.05-.14-1.45z"
                   />
                 </svg>
-                <span>Continue with Academic City Google</span>
+                <span>Continue with Google</span>
                 <ArrowRight size={18} strokeWidth={2} aria-hidden="true" />
               </>
             )}

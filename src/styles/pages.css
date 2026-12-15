@@ -124,6 +124,9 @@
 
 .auth-submit {
   width: 100%;
+  white-space: normal;
+  text-align: center;
+  padding-inline: 16px;
 }
 
 /* Home Sections */
