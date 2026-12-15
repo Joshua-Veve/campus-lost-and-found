@@ -11,25 +11,35 @@ import { StatCard } from '../components/ui/StatCard';
 import { STATUS_OPTIONS } from '../constants/campusData';
 import { useAuth } from '../hooks/useAuth';
 import { useToast } from '../hooks/useToast';
-import { deleteItem, subscribeUserItems, updateItemStatus } from '../services/itemsService';
+import {
+  deleteItem,
+  renewItem,
+  subscribeAllItems,
+  subscribeUserItems,
+  updateItemStatus,
+} from '../services/itemsService';
+import { isItemArchived } from '../utils/archiving';
 import { getFriendlyFirestoreError } from '../utils/errorMessages';
+import { findPossibleMatches } from '../utils/matching';
 
 export function MyPostsPage() {
-  const { user } = useAuth();
+  const { user, isVerified } = useAuth();
   const { showToast } = useToast();
 
   const [items, setItems] = useState([]);
+  const [publicItems, setPublicItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [reloadKey, setReloadKey] = useState(0);
 
   const [itemToDelete, setItemToDelete] = useState(null);
   const [deleting, setDeleting] = useState(false);
+  const [renewingId, setRenewingId] = useState('');
 
   useEffect(() => {
     setLoading(true);
     setError('');
-    const unsub = subscribeUserItems(
+    const unsubUser = subscribeUserItems(
       user?.uid,
       (data) => {
         setItems(data);
@@ -40,7 +50,11 @@ export function MyPostsPage() {
         setLoading(false);
       }
     );
-    return unsub;
+    const unsubPublic = subscribeAllItems(setPublicItems);
+    return () => {
+      unsubUser();
+      unsubPublic();
+    };
   }, [user?.uid, reloadKey]);
 
   const stats = useMemo(() => {
@@ -53,12 +67,32 @@ export function MyPostsPage() {
     ];
   }, [items]);
 
+  const matchCountsById = useMemo(() => {
+    const counts = {};
+    items.forEach((item) => {
+      counts[item.id] = findPossibleMatches(item, publicItems, 3).length;
+    });
+    return counts;
+  }, [items, publicItems]);
+
   const handleStatusChange = async (itemId, nextStatus) => {
     try {
       await updateItemStatus(itemId, nextStatus);
       showToast(`Status changed to ${nextStatus.charAt(0).toUpperCase() + nextStatus.slice(1)}.`);
     } catch (err) {
       showToast(getFriendlyFirestoreError(err), 'error');
+    }
+  };
+
+  const handleRenew = async (itemId) => {
+    setRenewingId(itemId);
+    try {
+      await renewItem(itemId);
+      showToast('Post renewed and restored to Browse.');
+    } catch (err) {
+      showToast(getFriendlyFirestoreError(err), 'error');
+    } finally {
+      setRenewingId('');
     }
   };
 
@@ -76,6 +110,16 @@ export function MyPostsPage() {
     }
   };
 
+  const handleInviteClassmates = async () => {
+    const url = `${window.location.origin}/browse`;
+    try {
+      await navigator.clipboard.writeText(url);
+      showToast('App link copied! Share it with your classmates.');
+    } catch {
+      showToast(`Share this link: ${url}`);
+    }
+  };
+
   return (
     <div className="my-posts-page page-enter">
       <PageHero
@@ -83,14 +127,16 @@ export function MyPostsPage() {
         title="Manage your posts."
         subtitle="Update item statuses, edit details, or remove resolved reports."
         action={
-          <>
-            <Button to="/report/lost" variant="primary" showArrow>
-              Report Lost
-            </Button>
-            <Button to="/report/found" variant="secondary">
-              Report Found
-            </Button>
-          </>
+          isVerified ? (
+            <>
+              <Button to="/report/lost" variant="primary" showArrow>
+                Report Lost
+              </Button>
+              <Button to="/report/found" variant="secondary">
+                Report Found
+              </Button>
+            </>
+          ) : null
         }
       />
 
@@ -115,67 +161,83 @@ export function MyPostsPage() {
         <EmptyState
           icon="folder"
           title="You haven't posted any items yet"
-          description="When you report a lost or found item, it will appear here so you can track its status and manage it."
+          description="Be the first to report a lost or found item, or invite classmates to check Campus Lost & Found."
           action={
             <Button to="/report/lost" variant="primary" showArrow>
-              Report Lost Item
+              Be the first to report one
             </Button>
           }
           secondaryAction={
-            <Button to="/report/found" variant="secondary">
-              Report Found Item
+            <Button variant="secondary" onClick={handleInviteClassmates}>
+              Invite classmates
             </Button>
           }
         />
       ) : (
         <div className="items-grid items-grid--manage">
-          {items.map((item) => (
-            <ItemCard
-              key={item.id}
-              item={item}
-              actions={
-                <div className="my-post-controls">
-                  <div className="my-post-status">
-                    <label htmlFor={`status-${item.id}`} className="visually-hidden">
-                      Status for {item.title}
-                    </label>
-                    <select
-                      id={`status-${item.id}`}
-                      className="select my-post-status__select"
-                      value={item.status || item.type}
-                      onChange={(e) => handleStatusChange(item.id, e.target.value)}
-                    >
-                      {STATUS_OPTIONS.map((opt) => (
-                        <option key={opt.id} value={opt.id}>
-                          {opt.label}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
+          {items.map((item) => {
+            const archived = isItemArchived(item);
+            return (
+              <ItemCard
+                key={item.id}
+                item={item}
+                matchCount={matchCountsById[item.id] || 0}
+                actions={
+                  <div className="my-post-controls">
+                    <div className="my-post-status">
+                      <label htmlFor={`status-${item.id}`} className="visually-hidden">
+                        Status for {item.title}
+                      </label>
+                      <select
+                        id={`status-${item.id}`}
+                        className="select my-post-status__select"
+                        value={item.status || item.type}
+                        onChange={(e) => handleStatusChange(item.id, e.target.value)}
+                      >
+                        {STATUS_OPTIONS.map((opt) => (
+                          <option key={opt.id} value={opt.id}>
+                            {opt.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
 
-                  <div className="my-post-buttons">
-                    <Link
-                      to={`/items/${item.id}/edit`}
-                      className="btn btn-secondary btn-compact"
-                      aria-label={`Edit ${item.title}`}
-                    >
-                      <Icon name="edit" size={15} />
-                      <span>Edit</span>
-                    </Link>
-                    <button
-                      type="button"
-                      className="btn btn-danger btn-compact"
-                      aria-label={`Delete ${item.title}`}
-                      onClick={() => setItemToDelete(item)}
-                    >
-                      <Icon name="trash" size={15} />
-                      <span>Delete</span>
-                    </button>
+                    {archived && (
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-compact"
+                        disabled={renewingId === item.id}
+                        onClick={() => handleRenew(item.id)}
+                      >
+                        <Icon name="rotate" size={15} />
+                        <span>{renewingId === item.id ? 'Renewing…' : 'Renew post'}</span>
+                      </button>
+                    )}
+
+                    <div className="my-post-buttons">
+                      <Link
+                        to={`/items/${item.id}/edit`}
+                        className="btn btn-secondary btn-compact"
+                        aria-label={`Edit ${item.title}`}
+                      >
+                        <Icon name="edit" size={15} />
+                        <span>Edit</span>
+                      </Link>
+                      <button
+                        type="button"
+                        className="btn btn-danger-outline btn-compact"
+                        aria-label={`Delete ${item.title}`}
+                        onClick={() => setItemToDelete(item)}
+                      >
+                        <Icon name="trash" size={15} />
+                        <span>Delete</span>
+                      </button>
+                    </div>
                   </div>
-                </div>
-              }
-            />
-          ))}
+                }
+              />
+            );
+          })}
         </div>
       )}
 

@@ -3,6 +3,7 @@ import {
   collection,
   deleteDoc,
   doc,
+  limit,
   onSnapshot,
   orderBy,
   query,
@@ -24,8 +25,15 @@ function sortByCreatedAtDesc(items) {
   });
 }
 
+/**
+ * Public Browse/Home query: filters hidden == false to match Firestore rules.
+ */
 export function subscribeAllItems(onData, onError) {
-  const q = query(collection(db, ITEMS_COLLECTION), orderBy('createdAt', 'desc'));
+  const q = query(
+    collection(db, ITEMS_COLLECTION),
+    where('hidden', '==', false),
+    orderBy('createdAt', 'desc')
+  );
   return onSnapshot(
     q,
     (snapshot) => {
@@ -38,12 +46,27 @@ export function subscribeAllItems(onData, onError) {
   );
 }
 
+/**
+ * Admin moderation query: reads all items including hidden and archived.
+ */
+export function subscribeAllItemsAdmin(onData, onError) {
+  const q = query(collection(db, ITEMS_COLLECTION), orderBy('createdAt', 'desc'));
+  return onSnapshot(
+    q,
+    (snapshot) => {
+      onData(snapshot.docs.map((d) => ({ id: d.id, ...d.data() })));
+    },
+    (err) => {
+      if (onError) onError(err);
+    }
+  );
+}
+
 export function subscribeUserItems(uid, onData, onError) {
   if (!uid) {
     onData([]);
     return () => {};
   }
-  // Query by ownerUid only and sort client-side so it works cleanly even before composite indexes finish building
   const q = query(collection(db, ITEMS_COLLECTION), where('ownerUid', '==', uid));
   return onSnapshot(
     q,
@@ -78,34 +101,39 @@ export function subscribeItemById(itemId, onData, onError) {
   );
 }
 
+/**
+ * Fetches candidate opposite-type items with a single scoped query (type + category + hidden == false)
+ * so matching never reads the entire collection.
+ */
+export function subscribeMatchCandidates({ oppositeType, category }, onData, onError) {
+  if (!oppositeType || !category) {
+    onData([]);
+    return () => {};
+  }
+  const q = query(
+    collection(db, ITEMS_COLLECTION),
+    where('type', '==', oppositeType),
+    where('category', '==', category),
+    where('hidden', '==', false),
+    limit(25)
+  );
+  return onSnapshot(
+    q,
+    (snapshot) => {
+      onData(snapshot.docs.map((d) => ({ id: d.id, ...d.data() })));
+    },
+    (err) => {
+      if (onError) onError(err);
+    }
+  );
+}
+
 export async function createItem(payload, user) {
   if (!user?.uid) {
     throw new Error('You must be signed in to post an item.');
   }
 
   const docData = {
-    type: payload.type, // 'lost' | 'found'
-    title: payload.title.trim(),
-    description: payload.description.trim(),
-    category: payload.category,
-    location: payload.location.trim(),
-    locationDetail: sanitizeLocationDetail(payload.locationDetail),
-    date: payload.date,
-    imageUrl: payload.imageUrl || '',
-    status: payload.type, // initial status matches 'lost' or 'found'
-    ownerUid: user.uid,
-    // Ghana Data Protection Act, 2012 (Act 843): store & expose first name only
-    ownerName: getFirstName(user.displayName || user.email),
-    createdAt: serverTimestamp(),
-  };
-
-  const docRef = await addDoc(collection(db, ITEMS_COLLECTION), docData);
-  return docRef.id;
-}
-
-export async function updateItem(itemId, payload) {
-  const ref = doc(db, ITEMS_COLLECTION, itemId);
-  await updateDoc(ref, {
     type: payload.type,
     title: payload.title.trim(),
     description: payload.description.trim(),
@@ -114,12 +142,69 @@ export async function updateItem(itemId, payload) {
     locationDetail: sanitizeLocationDetail(payload.locationDetail),
     date: payload.date,
     imageUrl: payload.imageUrl || '',
-  });
+    status: payload.type,
+    hidden: false,
+    ownerUid: user.uid,
+    ownerName: getFirstName(user.displayName || user.email),
+    createdAt: serverTimestamp(),
+  };
+
+  if (payload.type === 'found' && payload.heldBy === 'security') {
+    docData.heldBy = 'security';
+  }
+
+  const docRef = await addDoc(collection(db, ITEMS_COLLECTION), docData);
+  return docRef.id;
+}
+
+export async function updateItem(itemId, payload) {
+  const ref = doc(db, ITEMS_COLLECTION, itemId);
+  const updateData = {
+    type: payload.type,
+    title: payload.title.trim(),
+    description: payload.description.trim(),
+    category: payload.category,
+    location: payload.location.trim(),
+    locationDetail: sanitizeLocationDetail(payload.locationDetail),
+    date: payload.date,
+    imageUrl: payload.imageUrl || '',
+  };
+
+  if (payload.type === 'found') {
+    updateData.heldBy = payload.heldBy === 'security' ? 'security' : '';
+  }
+
+  await updateDoc(ref, updateData);
 }
 
 export async function updateItemStatus(itemId, status) {
   const ref = doc(db, ITEMS_COLLECTION, itemId);
-  await updateDoc(ref, { status });
+  const updates = { status };
+  if (status === 'returned') {
+    updates.returnedAt = serverTimestamp();
+  }
+  await updateDoc(ref, updates);
+}
+
+export async function renewItem(itemId) {
+  const ref = doc(db, ITEMS_COLLECTION, itemId);
+  await updateDoc(ref, {
+    createdAt: serverTimestamp(),
+    archived: false,
+  });
+}
+
+export async function setItemHidden(itemId, hidden) {
+  const ref = doc(db, ITEMS_COLLECTION, itemId);
+  await updateDoc(ref, { hidden: Boolean(hidden) });
+}
+
+export async function setItemArchived(itemId, archived) {
+  const ref = doc(db, ITEMS_COLLECTION, itemId);
+  await updateDoc(ref, {
+    archived: Boolean(archived),
+    ...(archived ? {} : { createdAt: serverTimestamp() }),
+  });
 }
 
 export async function deleteItem(itemId) {

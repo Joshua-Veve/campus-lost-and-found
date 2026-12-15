@@ -1034,3 +1034,248 @@
   opacity: 0.45;
   cursor: not-allowed;
 }
+
+/* Verification & Guest Auth Helpers */
+.auth-verify-icon {
+  margin: 0 auto 14px;
+}
+
+.auth-verify-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.auth-guest-footer {
+  margin-top: 20px;
+  text-align: center;
+}
+
+/* Mobile Filter Collapse (<= 640px); Desktop (> 640px) unchanged */
+.filter-top-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 18px;
+}
+
+.filter-top-controls .filter-chips-row {
+  margin-bottom: 0;
+}
+
+.mobile-filters-toggle {
+  display: inline-flex;
+  min-height: var(--touch-target);
+}
+
+.filter-advanced-group {
+  display: none;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.filter-advanced-group.is-open {
+  display: flex;
+}
+
+@media (min-width: 641px) {
+  .mobile-filters-toggle {
+    display: none;
+  }
+
+  .filter-advanced-group {
+    display: contents;
+  }
+}
+
+.clear-date-btn {
+  padding: 2px 6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--color-text);
+  font-size: 12px;
+  font-weight: 600;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.clear-date-btn:hover {
+  background: var(--color-surface-subtle);
+}
+
+.filter-toggles-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  padding-top: 14px;
+}
+
+.checkbox-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: var(--touch-target);
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--color-text);
+  cursor: pointer;
+}
+
+.checkbox-row input[type='checkbox'] {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--color-primary);
+  cursor: pointer;
+}
+
+/* Metadata Pills & Security Office */
+.meta-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 9px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface-subtle);
+  color: var(--color-text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.meta-pill--dark {
+  background: var(--color-primary);
+  border-color: var(--color-primary);
+  color: var(--color-primary-contrast);
+}
+
+.item-card__badges,
+.detail-badges__right {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.item-card__extra-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.item-card__security {
+  color: var(--color-text);
+  font-weight: 600;
+}
+
+.item-card__footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+/* Detail Share, Actions & Matches */
+.detail-share-row {
+  margin-bottom: 20px;
+}
+
+.viewer-cta-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.matches-section {
+  margin-top: 32px;
+}
+
+/* Chat Header Meta */
+.chat-header__item-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+/* Report Post Dialog */
+.report-reasons-fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0 0 18px;
+}
+
+.report-reasons-fieldset legend {
+  margin-bottom: 10px;
+}
+
+.report-reasons-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.report-reason-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: var(--touch-target);
+  padding: 8px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--color-border);
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.report-reason-option input[type='radio'] {
+  accent-color: var(--color-primary);
+}
+
+.report-note-textarea {
+  min-height: 88px;
+}
+
+/* Admin Moderation */
+.admin-reports-list {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.admin-report-row {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 16px;
+}
+
+@media (min-width: 768px) {
+  .admin-report-row {
+    grid-template-columns: 1fr 320px;
+    align-items: start;
+  }
+}
+
+.admin-report-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.admin-report-note {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: 14px;
+}
+
+.admin-report-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}

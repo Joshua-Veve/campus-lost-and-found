@@ -33,6 +33,7 @@ export function AuthProvider({ children }) {
     <AuthContext.Provider
       value={{
         user,
+        isVerified: Boolean(user?.emailVerified),
         authLoading,
         isFirebaseConfigured,
         refreshUser,

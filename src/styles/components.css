@@ -69,14 +69,13 @@
   color: var(--color-text);
 }
 
-.header-logout__text {
-  display: none;
+.header-logout {
+  min-height: var(--touch-target);
+  padding-inline: 12px;
 }
 
-@media (min-width: 480px) {
-  .header-logout__text {
-    display: inline;
-  }
+.header-logout__text {
+  display: inline;
 }
 
 /* Floating Pill Bottom Navigation (Mobile & Desktop) */
@@ -97,7 +96,7 @@
   padding: 6px;
   list-style: none;
   display: grid;
-  grid-template-columns: repeat(4, minmax(68px, 1fr));
+  grid-template-columns: repeat(var(--nav-cols, 4), minmax(68px, 1fr));
   gap: 4px;
   width: min(440px, 100%);
   background: var(--color-surface);
@@ -364,7 +363,7 @@
 /* Toast Notifications (white card centred above floating nav) */
 .toast-region {
   position: fixed;
-  inset-block-end: 94px;
+  inset-block-end: calc(var(--floating-nav-height) + 12px + env(safe-area-inset-bottom, 0px));
   inset-inline: 16px;
   z-index: 80;
   display: flex;
@@ -470,6 +469,17 @@
   color: var(--color-text);
   border: 1px solid var(--color-border);
   justify-content: flex-start;
+}
+
+.verification-banner__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.header-admin-link {
+  min-height: var(--touch-target);
+  padding-inline: 12px;
 }
 
 /* Segmented Tabs (Auth & Browse) */

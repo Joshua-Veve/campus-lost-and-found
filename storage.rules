@@ -2,10 +2,17 @@ rules_version = '2';
 
 service firebase.storage {
   match /b/{bucket}/o {
-    // Item photos: signed-in users only, images only, maximum 5MB
+    function isCampusUser() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.email is string
+        && request.auth.token.email.lower().matches('^[^@]+@acity\\.edu\\.gh$');
+    }
+
+    // Item photos: verified @acity.edu.gh users only, images only, maximum 5MB
     match /items/{userId}/{fileName} {
-      allow read: if request.auth != null;
-      allow write: if request.auth != null
+      allow read: if true;
+      allow write: if isCampusUser()
         && request.auth.uid == userId
         && request.resource != null
         && request.resource.size <= 5 * 1024 * 1024

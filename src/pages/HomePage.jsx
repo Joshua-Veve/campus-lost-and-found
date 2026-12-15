@@ -10,18 +10,15 @@ import { PageHero } from '../components/ui/PageHero';
 import { StatCard } from '../components/ui/StatCard';
 import { ITEM_CATEGORIES } from '../constants/campusData';
 import { useAuth } from '../hooks/useAuth';
-import { useToast } from '../hooks/useToast';
 import { subscribeAllItems } from '../services/itemsService';
-import { seedSampleItems } from '../services/seedService';
+import { isItemArchived } from '../utils/archiving';
 import { getFirstName, getFriendlyFirestoreError } from '../utils/errorMessages';
 
 export function HomePage() {
   const { user } = useAuth();
-  const { showToast } = useToast();
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [seeding, setSeeding] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
@@ -40,38 +37,38 @@ export function HomePage() {
     return unsub;
   }, [reloadKey]);
 
-  const handleSeed = async () => {
-    setSeeding(true);
-    try {
-      const count = await seedSampleItems(user);
-      showToast(`Added ${count} sample campus items for your demo.`);
-    } catch (err) {
-      showToast(getFriendlyFirestoreError(err), 'error');
-    } finally {
-      setSeeding(false);
-    }
-  };
+  const visibleItems = useMemo(
+    () => items.filter((item) => !item.hidden && !item.isSample && !isItemArchived(item)),
+    [items]
+  );
 
   const firstName = getFirstName(user?.displayName || user?.email);
 
   const stats = useMemo(() => {
-    const activeCount = items.filter(
+    const activeCount = visibleItems.filter(
       (item) => item.status === 'lost' || item.status === 'found'
     ).length;
-    const returnedCount = items.filter((item) => item.status === 'returned').length;
+    const returnedCount = items.filter(
+      (item) => !item.hidden && !item.isSample && item.status === 'returned'
+    ).length;
     return [
-      { label: 'Reported', value: items.length, caption: 'Campus posts' },
+      { label: 'Reported', value: visibleItems.length, caption: 'Campus posts' },
       { label: 'Active', value: activeCount, caption: 'Still open' },
       { label: 'Returned', value: returnedCount, caption: 'Reunited' },
     ];
-  }, [items]);
+  }, [visibleItems, items]);
 
   const latestFoundItem = useMemo(
-    () => items.find((item) => item.type === 'found' && item.status !== 'returned') || items.find((item) => item.type === 'found'),
-    [items]
+    () =>
+      visibleItems.find((item) => item.type === 'found' && item.status !== 'returned') ||
+      visibleItems.find((item) => item.type === 'found'),
+    [visibleItems]
   );
 
-  const recentItems = items.slice(0, 4);
+  const recentItems = visibleItems.slice(0, 4);
+
+  const lostHref = user ? '/report/lost' : '/auth?returnTo=%2Freport%2Flost';
+  const foundHref = user ? '/report/found' : '/auth?returnTo=%2Freport%2Ffound';
 
   return (
     <div className="home-page page-enter">
@@ -82,8 +79,12 @@ export function HomePage() {
       />
 
       <PageHero
-        eyebrow={`CAMPUS · WELCOME BACK, ${firstName.toUpperCase()}`}
-        title="Find what you lost."
+        eyebrow={
+          user
+            ? `CAMPUS · WELCOME BACK, ${firstName.toUpperCase()}`
+            : 'ACADEMIC CITY · CAMPUS LOST & FOUND'
+        }
+        title="Lost something? Found something?"
         subtitle="Report misplaced belongings, browse found items across campus, and message finders privately."
         action={
           <Button to="/browse" variant="primary" showArrow>
@@ -105,18 +106,18 @@ export function HomePage() {
 
         <div className="action-cards-stack">
           <ActionCard
-            to="/report/lost"
+            to={lostHref}
             icon="alert-circle"
             title="I lost something"
             description="Share where you last saw your item so anyone who finds it can contact you."
-            hint="Takes under 2 minutes"
+            hint={user ? 'Takes under 2 minutes' : 'Sign in with @acity.edu.gh to report'}
           />
           <ActionCard
-            to="/report/found"
+            to={foundHref}
             icon="camera"
             title="I found something"
             description="Snap a quick photo and list the campus spot where you picked it up."
-            hint="Photo strongly encouraged"
+            hint={user ? 'Photo strongly encouraged' : 'Sign in with @acity.edu.gh to report'}
           />
         </div>
       </section>
@@ -157,13 +158,8 @@ export function HomePage() {
             Recent campus reports
           </h2>
           <div className="section-actions">
-            {items.length === 0 && !loading && (
-              <Button variant="secondary" compact disabled={seeding} onClick={handleSeed}>
-                {seeding ? 'Seeding…' : 'Load 8 Sample Items'}
-              </Button>
-            )}
             <Link to="/browse" className="section-link">
-              All items ({items.length})
+              All items ({visibleItems.length})
             </Link>
           </div>
         </div>
@@ -179,15 +175,10 @@ export function HomePage() {
           <EmptyState
             icon="search"
             title="No campus items reported yet"
-            description="Report a lost or found item above, or load 8 realistic sample items for a quick class demonstration."
+            description="Be the first to report a lost or found item on campus."
             action={
-              <Button variant="primary" showArrow disabled={seeding} onClick={handleSeed}>
-                {seeding ? 'Loading sample items…' : 'Load 8 Sample Items'}
-              </Button>
-            }
-            secondaryAction={
-              <Button to="/report/lost" variant="secondary">
-                Report Lost Item
+              <Button to={lostHref} variant="primary" showArrow>
+                Be the first to report one
               </Button>
             }
           />

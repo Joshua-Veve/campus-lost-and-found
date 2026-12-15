@@ -31,6 +31,14 @@ export function getFriendlyAuthError(error) {
       return 'Email/Password sign-in is not enabled in your Firebase project. Enable it in Firebase Console > Authentication > Sign-in method.';
     case 'auth/configuration-not-found':
       return 'Firebase Authentication is not set up for this project yet. Enable Authentication in Firebase Console.';
+    case 'auth/domain-not-allowed':
+      return error?.allowedDomain
+        ? `Please use your Academic City email (name@${error.allowedDomain}).`
+        : 'Please use your Academic City email (name@acity.edu.gh).';
+    case 'auth/email-not-verified':
+      return 'Please verify your Academic City email first. Check your inbox or click Resend.';
+    case 'auth/missing-first-name':
+      return 'Please enter your first name.';
     default:
       if (code.includes('api-key-not-valid')) {
         return 'Firebase API key is not configured yet. Add your Firebase project config to .env (or run the local emulators) and restart the dev server.';

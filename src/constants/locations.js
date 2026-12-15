@@ -8,7 +8,12 @@ export const LOCATIONS = [
   'Wafflemania',
   'Academic block',
   'Presidential lounge',
+  'Library',
+  'Lecture hall',
+  'Other / off campus',
 ];
+
+export const OTHER_LOCATION_VALUE = 'Other / off campus';
 
 /**
  * Formats an item's location and optional specific detail consistently across

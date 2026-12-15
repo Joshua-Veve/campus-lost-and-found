@@ -1,4 +1,4 @@
-import { addDoc, collection, serverTimestamp } from 'firebase/firestore';
+import { addDoc, collection, doc, serverTimestamp, setDoc, Timestamp } from 'firebase/firestore';
 import { db } from '../firebase';
 import { getFirstName } from '../utils/errorMessages';
 
@@ -19,40 +19,84 @@ function daysAgoIso(daysAgo) {
 }
 
 export const SAMPLE_ITEMS = [
+  // Matching pair (lost + found) for rule-based matching demo
   {
     type: 'lost',
     category: 'electronics',
-    title: 'Silver MacBook Air 13" in grey sleeve',
+    title: 'Silver MacBook Air charger',
     description:
-      'Left on a study desk after the afternoon tutorial. Has a small monochrome sticker on the bottom corner.',
+      'Left on a study desk after the afternoon tutorial. Has a small monochrome sticker on the adapter.',
     location: 'Academic block',
     locationDetail: 'A2',
     dateOffset: 1,
     status: 'lost',
-    imageUrl: svgPlaceholder('#F0F0F0', '#0A0A0A', 'Silver Laptop', '💻'),
+    imageUrl: svgPlaceholder('#F0F0F0', '#0A0A0A', 'MacBook Charger', '💻'),
   },
   {
     type: 'found',
-    category: 'id_cards',
-    title: 'University Student ID Card',
+    category: 'electronics',
+    title: 'MacBook Air USB-C charger in A2',
     description:
-      'Picked up near the main lounge seating area. Kept safely—message to verify your name and collect.',
-    location: 'Presidential lounge',
-    locationDetail: '',
+      'Found plugged in at the front desk of A2 after the 3pm seminar.',
+    location: 'Academic block',
+    locationDetail: 'A2',
     dateOffset: 0,
     status: 'found',
+    imageUrl: svgPlaceholder('#F0FDF4', '#166534', 'Found Charger', '🔌'),
+  },
+  // Held at security office demo item
+  {
+    type: 'found',
+    category: 'id_cards',
+    title: 'Academic City Student ID Card',
+    description:
+      'Picked up near the library entrance and handed in to campus security.',
+    location: 'Library',
+    locationDetail: 'Main entrance desk',
+    dateOffset: 0,
+    status: 'found',
+    heldBy: 'security',
     imageUrl: svgPlaceholder('#F0FDF4', '#166534', 'Student ID Card', '🪪'),
   },
+  // Other / off campus demo item
+  {
+    type: 'lost',
+    category: 'wallets',
+    title: 'Brown leather bi-fold wallet',
+    description:
+      'Dropped while boarding the evening shuttle outside campus.',
+    location: 'Other / off campus',
+    locationDetail: 'Tse Addo shuttle stop',
+    dateOffset: 2,
+    status: 'lost',
+    imageUrl: svgPlaceholder('#FEF2F2', '#B91C1C', 'Leather Wallet', '👛'),
+  },
+  // Archived demo item (65 days old)
+  {
+    type: 'found',
+    category: 'other',
+    title: 'Compact black umbrella',
+    description:
+      'Left under a seat in the main lecture hall.',
+    location: 'Lecture hall',
+    locationDetail: 'Row D',
+    dateOffset: 65,
+    createdDaysAgo: 65,
+    status: 'found',
+    imageUrl: svgPlaceholder('#F3F4F6', '#404040', 'Black Umbrella', '☂️'),
+  },
+  // Reported post demo item (receives a sample open report)
   {
     type: 'found',
     category: 'keys',
     title: 'Bunch of 3 keys on green lanyard',
     description:
-      'Found by a table near the window. Includes a small brass padlock key and hostel fob.',
+      'Found by a table near the window. Includes a small brass padlock key.',
     location: 'Wafflemania',
     locationDetail: 'Table near the window',
     dateOffset: 1,
     status: 'found',
+    seedReport: true,
     imageUrl: svgPlaceholder('#F0FDF4', '#166534', 'Keys & Lanyard', '🔑'),
   },
   {
@@ -60,36 +104,12 @@ export const SAMPLE_ITEMS = [
     category: 'bags',
     title: 'Navy blue Jansport backpack',
     description:
-      'Contains two spiral notebooks and a scientific calculator. Left outside the ground-floor entrance.',
+      'Contains two spiral notebooks and a scientific calculator.',
     location: 'Hostel A',
     locationDetail: 'Ground floor lobby',
     dateOffset: 2,
     status: 'lost',
     imageUrl: svgPlaceholder('#FEF2F2', '#B91C1C', 'Navy Backpack', '🎒'),
-  },
-  {
-    type: 'found',
-    category: 'books',
-    title: 'Human-Computer Interaction Textbook',
-    description:
-      'Hardcover edition with yellow sticky tabs inside. Found on a bench after lunch.',
-    location: 'Old cafeteria',
-    locationDetail: '',
-    dateOffset: 2,
-    status: 'claimed',
-    imageUrl: svgPlaceholder('#FFFBEB', '#92400E', 'HCI Textbook', '📘'),
-  },
-  {
-    type: 'lost',
-    category: 'wallets',
-    title: 'Brown leather bi-fold wallet',
-    description:
-      'Dropped near the parking bay around 5:30pm. Holds campus meal card and receipts.',
-    location: 'Student car park',
-    locationDetail: '',
-    dateOffset: 3,
-    status: 'lost',
-    imageUrl: svgPlaceholder('#FEF2F2', '#B91C1C', 'Leather Wallet', '👛'),
   },
   {
     type: 'found',
@@ -103,23 +123,12 @@ export const SAMPLE_ITEMS = [
     status: 'found',
     imageUrl: svgPlaceholder('#F3F4F6', '#404040', 'Black Hoodie', '🧥'),
   },
-  {
-    type: 'found',
-    category: 'other',
-    title: 'Matte teal insulated water bottle',
-    description:
-      'Stainless steel 750ml bottle left near the hostel stairwell.',
-    location: 'Hostel B',
-    locationDetail: '2nd floor, near the stairs',
-    dateOffset: 5,
-    status: 'returned',
-    imageUrl: svgPlaceholder('#F3F4F6', '#404040', 'Water Bottle', '🧴'),
-  },
 ];
 
 /**
- * Seeds 8 realistic sample items into Firestore.
- * Uses the signed-in user's UID as ownerUid so writes satisfy Firestore security rules.
+ * Seeds 8 realistic sample items (marked isSample: true) and one sample open report
+ * so moderators can demo reported posts, security office items, archived items,
+ * matching pairs, and "Other / off campus" immediately.
  */
 export async function seedSampleItems(user) {
   if (!user?.uid) {
@@ -127,23 +136,49 @@ export async function seedSampleItems(user) {
   }
   const ownerName = getFirstName(user.displayName || user.email);
 
-  const writes = SAMPLE_ITEMS.map((item) =>
-    addDoc(collection(db, 'items'), {
-      type: item.type,
-      title: item.title,
-      description: item.description,
-      category: item.category,
-      location: item.location,
-      locationDetail: item.locationDetail || '',
-      date: daysAgoIso(item.dateOffset),
-      imageUrl: item.imageUrl,
-      status: item.status,
-      ownerUid: user.uid,
-      ownerName,
-      createdAt: serverTimestamp(),
+  const createdRefs = await Promise.all(
+    SAMPLE_ITEMS.map((item) => {
+      const createdAt = item.createdDaysAgo
+        ? Timestamp.fromMillis(Date.now() - item.createdDaysAgo * 24 * 60 * 60 * 1000)
+        : serverTimestamp();
+
+      const payload = {
+        type: item.type,
+        title: item.title,
+        description: item.description,
+        category: item.category,
+        location: item.location,
+        locationDetail: item.locationDetail || '',
+        date: daysAgoIso(item.dateOffset),
+        imageUrl: item.imageUrl,
+        status: item.status,
+        hidden: false,
+        isSample: true,
+        ownerUid: user.uid,
+        ownerName,
+        createdAt,
+      };
+      if (item.heldBy === 'security') {
+        payload.heldBy = 'security';
+      }
+      return addDoc(collection(db, 'items'), payload).then((ref) => ({ ref, item }));
     })
   );
 
-  await Promise.all(writes);
+  // Create a sample open report for the flagged item
+  const flagged = createdRefs.find((entry) => entry.item.seedReport);
+  if (flagged) {
+    const reportId = `${flagged.ref.id}_${user.uid}`;
+    await setDoc(doc(db, 'reports', reportId), {
+      itemId: flagged.ref.id,
+      itemTitle: flagged.item.title,
+      reporterUid: user.uid,
+      reason: 'Already returned',
+      note: 'Sample moderation report for class demonstration.',
+      createdAt: serverTimestamp(),
+      status: 'open',
+    });
+  }
+
   return SAMPLE_ITEMS.length;
 }
