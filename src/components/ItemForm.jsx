@@ -1,6 +1,6 @@
 import { ArrowRight } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { LOCATIONS, sanitizeLocationDetail } from '../constants/locations';
+import { LOCATIONS, OTHER_LOCATION_VALUE, sanitizeLocationDetail } from '../constants/locations';
 import { uploadImage, validateImageFile } from '../services/storageService';
 import { CategoryGrid } from './CategoryGrid';
 import { Icon } from './Icons';
@@ -24,6 +24,7 @@ export function ItemForm({
   const [description, setDescription] = useState(initialValues?.description || '');
   const [location, setLocation] = useState(initialValues?.location || '');
   const [locationDetail, setLocationDetail] = useState(initialValues?.locationDetail || '');
+  const [heldAtSecurity, setHeldAtSecurity] = useState(initialValues?.heldBy === 'security');
   const [date, setDate] = useState(initialValues?.date || getTodayIso());
 
   const [selectedFile, setSelectedFile] = useState(null);
@@ -37,8 +38,11 @@ export function ItemForm({
   const titleRef = useRef(null);
   const descRef = useRef(null);
   const locationRef = useRef(null);
+  const locationDetailRef = useRef(null);
   const dateRef = useRef(null);
   const fileInputRef = useRef(null);
+
+  const isOtherLocation = location === OTHER_LOCATION_VALUE;
 
   const hasLegacyLocation = Boolean(
     initialValues?.location && !LOCATIONS.includes(initialValues.location)
@@ -69,6 +73,9 @@ export function ItemForm({
     }
     if (!location) {
       next.location = `Please choose where you ${verb} it`;
+    }
+    if (location === OTHER_LOCATION_VALUE && !locationDetail.trim()) {
+      next.locationDetail = `Please tell us where exactly you ${verb} it.`;
     }
     if (!date) {
       next.date = `Please choose the date you ${verb} it.`;
@@ -118,6 +125,7 @@ export function ItemForm({
       title: true,
       description: true,
       location: true,
+      locationDetail: true,
       date: true,
     });
 
@@ -125,6 +133,7 @@ export function ItemForm({
       if (nextErrors.title) titleRef.current?.focus();
       else if (nextErrors.description) descRef.current?.focus();
       else if (nextErrors.location) locationRef.current?.focus();
+      else if (nextErrors.locationDetail) locationDetailRef.current?.focus();
       else if (nextErrors.date) dateRef.current?.focus();
       return;
     }
@@ -149,6 +158,7 @@ export function ItemForm({
       description: description.trim(),
       location: location.trim(),
       locationDetail: sanitizeLocationDetail(locationDetail),
+      heldBy: isFound && heldAtSecurity ? 'security' : '',
       date,
       imageUrl: finalImageUrl,
     });
@@ -330,26 +340,72 @@ export function ItemForm({
 
       <div className="field">
         <div className="field-label-row">
-          <label htmlFor="item-location-detail">Specific place (optional)</label>
+          <label htmlFor="item-location-detail">
+            {isOtherLocation ? (
+              <>
+                Where exactly? <span aria-hidden="true">*</span>
+              </>
+            ) : (
+              'Specific place (optional)'
+            )}
+          </label>
           <span className="field-counter" aria-live="off">
             {locationDetail.length}/60
           </span>
         </div>
         <p id="location-detail-hint" className="field-hint">
-          e.g. A2 in the Academic block, 2nd floor, near the stairs
+          {isOtherLocation
+            ? 'Describe the off-campus or other spot clearly (max 60 characters).'
+            : 'e.g. A2 in the Academic block, 2nd floor, near the stairs'}
         </p>
         <input
+          ref={locationDetailRef}
           id="item-location-detail"
           name="locationDetail"
           type="text"
           className="input"
+          required={isOtherLocation}
           maxLength={60}
           value={locationDetail}
-          onChange={(e) => setLocationDetail(e.target.value)}
-          aria-describedby="location-detail-hint"
-          placeholder="Room, floor, or landmark (optional)"
+          onChange={(e) => {
+            setLocationDetail(e.target.value);
+            if (errors.locationDetail) {
+              setErrors((prev) => ({ ...prev, locationDetail: '' }));
+            }
+          }}
+          onBlur={() => {
+            setTouched((prev) => ({ ...prev, locationDetail: true }));
+            setErrors(validate());
+          }}
+          aria-invalid={touched.locationDetail && Boolean(errors.locationDetail)}
+          aria-describedby={
+            touched.locationDetail && errors.locationDetail
+              ? 'location-detail-hint location-detail-error'
+              : 'location-detail-hint'
+          }
+          placeholder={isOtherLocation ? 'e.g. Gate 2 shuttle stop' : 'Room, floor, or landmark (optional)'}
         />
+        {touched.locationDetail && errors.locationDetail && (
+          <p id="location-detail-error" className="field-error">
+            <Icon name="alert-circle" size={15} />
+            <span>{errors.locationDetail}</span>
+          </p>
+        )}
       </div>
+
+      {isFound && (
+        <div className="field">
+          <label className="checkbox-row" htmlFor="item-held-security">
+            <input
+              id="item-held-security"
+              type="checkbox"
+              checked={heldAtSecurity}
+              onChange={(e) => setHeldAtSecurity(e.target.checked)}
+            />
+            <span>I handed this item to the security office</span>
+          </label>
+        </div>
+      )}
 
       <div className="field">
         <label htmlFor="item-photo">

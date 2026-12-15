@@ -1,16 +1,20 @@
 import {
   AlertCircle,
+  Archive,
   ArrowLeft,
   ArrowRight,
   Backpack,
   BookOpen,
+  Building2,
   Calendar,
   Camera,
   CheckCircle2,
   Clock,
+  Copy,
   CreditCard,
   Eye,
   EyeOff,
+  Flag,
   Folder,
   Home,
   KeyRound,
@@ -22,8 +26,10 @@ import {
   Package,
   Pencil,
   Plus,
+  RotateCcw,
   Search,
   Send,
+  Share2,
   ShieldCheck,
   Shirt,
   SlidersHorizontal,
@@ -110,6 +116,18 @@ export function Icon({ name, size = 20, strokeWidth = 1.9, className = '' }) {
       return <SlidersHorizontal {...props} />;
     case 'x':
       return <X {...props} />;
+    case 'building':
+      return <Building2 {...props} />;
+    case 'flag':
+      return <Flag {...props} />;
+    case 'share':
+      return <Share2 {...props} />;
+    case 'copy':
+      return <Copy {...props} />;
+    case 'rotate':
+      return <RotateCcw {...props} />;
+    case 'archive':
+      return <Archive {...props} />;
     default:
       return <Package {...props} />;
   }

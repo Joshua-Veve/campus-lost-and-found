@@ -1,8 +1,8 @@
 import { Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 
-export function ProtectedRoute({ children }) {
-  const { user, authLoading, manualLogout } = useAuth();
+export function ProtectedRoute({ children, requireVerified = false }) {
+  const { user, isVerified, authLoading, manualLogout } = useAuth();
   const location = useLocation();
 
   if (authLoading) {
@@ -21,7 +21,13 @@ export function ProtectedRoute({ children }) {
     if (manualLogout) {
       return <Navigate to="/auth" replace />;
     }
-    return <Navigate to="/auth" replace state={{ from: location.pathname + location.search }} />;
+    const returnTo = encodeURIComponent(location.pathname + location.search);
+    return <Navigate to={`/auth?returnTo=${returnTo}`} replace />;
+  }
+
+  if (requireVerified && !isVerified) {
+    const returnTo = encodeURIComponent(location.pathname + location.search);
+    return <Navigate to={`/auth?returnTo=${returnTo}`} replace />;
   }
 
   return children;

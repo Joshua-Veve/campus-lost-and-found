@@ -1,23 +1,35 @@
 import { ArrowRight } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { Icon } from '../components/Icons';
+import { ItemCard } from '../components/ItemCard';
 import { OfflineBanner } from '../components/OfflineBanner';
+import { ReportPostDialog } from '../components/ReportPostDialog';
 import { StatusBadge } from '../components/StatusBadge';
 import { Button } from '../components/ui/Button';
 import { EmptyState } from '../components/ui/EmptyState';
 import { STATUS_OPTIONS, getCategoryById } from '../constants/campusData';
 import { formatLocation } from '../constants/locations';
+import { useAdmin } from '../hooks/useAdmin';
 import { useAuth } from '../hooks/useAuth';
 import { useToast } from '../hooks/useToast';
-import { deleteItem, subscribeItemById, updateItemStatus } from '../services/itemsService';
+import {
+  deleteItem,
+  subscribeItemById,
+  subscribeMatchCandidates,
+  updateItemStatus,
+} from '../services/itemsService';
 import { startOrGetConversation } from '../services/messagesService';
+import { createReport } from '../services/reportsService';
+import { isItemArchived } from '../utils/archiving';
 import { formatItemDate, getFirstName, getFriendlyFirestoreError } from '../utils/errorMessages';
+import { findPossibleMatches } from '../utils/matching';
 
 export function ItemDetailPage() {
   const { itemId } = useParams();
-  const { user } = useAuth();
+  const { user, isVerified } = useAuth();
+  const { isAdmin } = useAdmin();
   const { showToast } = useToast();
   const navigate = useNavigate();
 
@@ -26,10 +38,14 @@ export function ItemDetailPage() {
   const [error, setError] = useState('');
   const [reloadKey, setReloadKey] = useState(0);
 
+  const [matchCandidates, setMatchCandidates] = useState([]);
   const [updatingStatus, setUpdatingStatus] = useState(false);
   const [startingChat, setStartingChat] = useState(false);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
+
+  const [reportDialogOpen, setReportDialogOpen] = useState(false);
+  const [reporting, setReporting] = useState(false);
 
   useEffect(() => {
     setLoading(true);
@@ -47,6 +63,26 @@ export function ItemDetailPage() {
     );
     return unsub;
   }, [itemId, reloadKey]);
+
+  const isOwner = Boolean(user?.uid && item?.ownerUid === user.uid);
+  const isOpenPost = item?.status === 'lost' || item?.status === 'found';
+
+  useEffect(() => {
+    if (!isOwner || !isOpenPost || item?.hidden || isItemArchived(item)) {
+      setMatchCandidates([]);
+      return () => {};
+    }
+    const oppositeType = item.type === 'lost' ? 'found' : 'lost';
+    return subscribeMatchCandidates(
+      { oppositeType, category: item.category },
+      setMatchCandidates
+    );
+  }, [isOwner, isOpenPost, item]);
+
+  const possibleMatches = useMemo(() => {
+    if (!isOwner || !item) return [];
+    return findPossibleMatches(item, matchCandidates, 3);
+  }, [isOwner, item, matchCandidates]);
 
   if (loading) {
     return (
@@ -73,12 +109,12 @@ export function ItemDetailPage() {
     );
   }
 
-  if (!item) {
+  if (!item || (item.hidden && !isOwner && !isAdmin)) {
     return (
       <EmptyState
         icon="search"
         title="Item not found"
-        description="This report may have been resolved or deleted by its poster."
+        description="This report may have been resolved, hidden, or deleted."
         action={
           <Button to="/browse" variant="primary" showArrow>
             Back to Browse
@@ -88,9 +124,10 @@ export function ItemDetailPage() {
     );
   }
 
-  const isOwner = item.ownerUid === user?.uid;
   const posterFirstName = getFirstName(item.ownerName);
   const category = getCategoryById(item.category);
+  const archived = isItemArchived(item);
+  const heldAtSecurity = item.heldBy === 'security';
 
   const handleStatusChange = async (e) => {
     const nextStatus = e.target.value;
@@ -105,10 +142,18 @@ export function ItemDetailPage() {
     }
   };
 
-  const handleMessagePoster = async () => {
+  const handleMessageTarget = async (targetItem) => {
+    if (!user) {
+      navigate(`/auth?returnTo=${encodeURIComponent(`/items/${targetItem.id}`)}`);
+      return;
+    }
+    if (!isVerified) {
+      navigate(`/auth?returnTo=${encodeURIComponent(`/items/${targetItem.id}`)}`);
+      return;
+    }
     setStartingChat(true);
     try {
-      const convId = await startOrGetConversation({ item, currentUser: user });
+      const convId = await startOrGetConversation({ item: targetItem, currentUser: user });
       navigate(`/messages/${convId}`);
     } catch (err) {
       showToast(getFriendlyFirestoreError(err), 'error');
@@ -130,6 +175,23 @@ export function ItemDetailPage() {
       setDeleting(false);
     }
   };
+
+  const handleReportSubmit = async ({ reason, note }) => {
+    setReporting(true);
+    try {
+      await createReport({ item, reporterUid: user.uid, reason, note });
+      setReportDialogOpen(false);
+      showToast('Report submitted. Thank you for helping keep campus safe.');
+    } catch (err) {
+      showToast(err?.message || getFriendlyFirestoreError(err), 'error');
+    } finally {
+      setReporting(false);
+    }
+  };
+
+  const whatsappUrl = `https://wa.me/?text=${encodeURIComponent(
+    `Campus Lost & Found: ${item.title} (${formatLocation(item)}) — ${window.location.href}`
+  )}`;
 
   return (
     <div className="detail-page page-enter">
@@ -159,10 +221,29 @@ export function ItemDetailPage() {
             <span className="eyebrow detail-eyebrow">
               {item.type === 'found' ? 'FOUND REPORT' : 'LOST REPORT'} · {category.label.toUpperCase()}
             </span>
-            <StatusBadge status={item.status || item.type} />
+            <div className="detail-badges__right">
+              <StatusBadge status={item.status || item.type} />
+              {archived && (
+                <span className="meta-pill">
+                  <Icon name="archive" size={12} />
+                  <span>Archived</span>
+                </span>
+              )}
+              {item.hidden && <span className="meta-pill">Hidden</span>}
+            </div>
           </div>
 
           <h1 className="detail-title">{item.title}</h1>
+
+          {heldAtSecurity && (
+            <div className="alert-banner alert-banner--info" role="note">
+              <Icon name="building" size={19} />
+              <span>
+                <strong>Held at security office:</strong> This item was handed in to campus
+                security. Please visit the security office with your student ID to collect it.
+              </span>
+            </div>
+          )}
 
           <dl className="detail-meta-list">
             <div className="detail-meta-item">
@@ -203,6 +284,18 @@ export function ItemDetailPage() {
             <p className="detail-description__text">{item.description}</p>
           </section>
 
+          <div className="detail-share-row">
+            <a
+              href={whatsappUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="btn btn-secondary btn-compact"
+            >
+              <Icon name="share" size={16} />
+              <span>Share on WhatsApp</span>
+            </a>
+          </div>
+
           {isOwner ? (
             <section className="owner-controls" aria-labelledby="owner-controls-heading">
               <h2 id="owner-controls-heading" className="detail-section-heading">
@@ -233,7 +326,7 @@ export function ItemDetailPage() {
                 </Link>
                 <button
                   type="button"
-                  className="btn btn-danger btn-cta-mobile"
+                  className="btn btn-danger-outline btn-cta-mobile"
                   onClick={() => setDeleteDialogOpen(true)}
                 >
                   <Icon name="trash" size={18} />
@@ -247,29 +340,93 @@ export function ItemDetailPage() {
                 <Icon name="shield" size={16} />
                 <span>In-app chat keeps both students&apos; emails and phone numbers private.</span>
               </p>
-              <button
-                type="button"
-                className="btn btn-primary btn-cta-mobile"
-                disabled={startingChat}
-                onClick={handleMessagePoster}
-              >
-                {startingChat ? (
-                  <>
-                    <span className="spinner" aria-hidden="true" />
-                    <span>Opening chat…</span>
-                  </>
+
+              <div className="viewer-cta-actions">
+                {!user ? (
+                  <Link
+                    to={`/auth?returnTo=${encodeURIComponent(`/items/${item.id}`)}`}
+                    className="btn btn-primary btn-cta-mobile"
+                  >
+                    <Icon name="message" size={18} />
+                    <span>Sign in to message {posterFirstName}</span>
+                    <ArrowRight size={18} strokeWidth={2} aria-hidden="true" />
+                  </Link>
+                ) : !isVerified ? (
+                  <Link
+                    to={`/auth?returnTo=${encodeURIComponent(`/items/${item.id}`)}`}
+                    className="btn btn-primary btn-cta-mobile"
+                  >
+                    <Icon name="shield" size={18} />
+                    <span>Verify email to message {posterFirstName}</span>
+                    <ArrowRight size={18} strokeWidth={2} aria-hidden="true" />
+                  </Link>
                 ) : (
                   <>
-                    <Icon name="message" size={18} />
-                    <span>Message {posterFirstName}</span>
-                    <ArrowRight size={18} strokeWidth={2} aria-hidden="true" />
+                    <button
+                      type="button"
+                      className="btn btn-primary btn-cta-mobile"
+                      disabled={startingChat}
+                      onClick={() => handleMessageTarget(item)}
+                    >
+                      {startingChat ? (
+                        <>
+                          <span className="spinner" aria-hidden="true" />
+                          <span>Opening chat…</span>
+                        </>
+                      ) : (
+                        <>
+                          <Icon name="message" size={18} />
+                          <span>Message {posterFirstName}</span>
+                          <ArrowRight size={18} strokeWidth={2} aria-hidden="true" />
+                        </>
+                      )}
+                    </button>
+
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-compact"
+                      onClick={() => setReportDialogOpen(true)}
+                    >
+                      <Icon name="flag" size={16} />
+                      <span>Report post</span>
+                    </button>
                   </>
                 )}
-              </button>
+              </div>
             </div>
           )}
         </div>
       </article>
+
+      {isOwner && possibleMatches.length > 0 && (
+        <section className="matches-section" aria-labelledby="matches-heading">
+          <div className="section-header">
+            <h2 id="matches-heading" className="h2-editorial">
+              Possible matches
+            </h2>
+          </div>
+          <div className="items-grid items-grid--manage">
+            {possibleMatches.map(({ item: match }) => (
+              <ItemCard
+                key={match.id}
+                item={match}
+                badgeLabel="Possible match"
+                actions={
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-compact"
+                    style={{ width: '100%' }}
+                    onClick={() => handleMessageTarget(match)}
+                  >
+                    <Icon name="message" size={15} />
+                    <span>Message {getFirstName(match.ownerName)}</span>
+                  </button>
+                }
+              />
+            ))}
+          </div>
+        </section>
+      )}
 
       <ConfirmDialog
         open={deleteDialogOpen}
@@ -280,6 +437,14 @@ export function ItemDetailPage() {
         busy={deleting}
         onConfirm={handleConfirmDelete}
         onCancel={() => setDeleteDialogOpen(false)}
+      />
+
+      <ReportPostDialog
+        open={reportDialogOpen}
+        itemTitle={item.title}
+        busy={reporting}
+        onSubmit={handleReportSubmit}
+        onCancel={() => setReportDialogOpen(false)}
       />
     </div>
   );

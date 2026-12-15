@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { useAdmin } from '../hooks/useAdmin';
 import { useAuth } from '../hooks/useAuth';
 import { useOnlineStatus } from '../hooks/useOnlineStatus';
 import { useToast } from '../hooks/useToast';
@@ -16,9 +17,11 @@ import {
 import { BottomNav } from './BottomNav';
 import { Header } from './Header';
 import { OfflineBanner } from './OfflineBanner';
+import { VerificationBanner } from './VerificationBanner';
 
 export function AppLayout() {
   const { user, setManualLogout } = useAuth();
+  const { isAdmin } = useAdmin();
   const isOnline = useOnlineStatus();
   const { showToast } = useToast();
   const navigate = useNavigate();
@@ -88,7 +91,6 @@ export function AppLayout() {
 
   const handleLogout = async () => {
     try {
-      // Prevent ProtectedRoute from saving the previous user's route in location.state.from
       setManualLogout(true);
       await logoutUser();
       showToast('Signed out of Campus Lost & Found.');
@@ -107,17 +109,18 @@ export function AppLayout() {
         Skip to main content
       </a>
 
-      <Header firstName={firstName} onLogout={handleLogout} />
+      <Header user={user} firstName={firstName} isAdmin={isAdmin} onLogout={handleLogout} />
 
       <main id="main-content" className="app-main" tabIndex={-1}>
         <OfflineBanner
           isOffline={!isOnline}
           onRetry={() => window.location.reload()}
         />
+        <VerificationBanner />
         <Outlet />
       </main>
 
-      <BottomNav unreadCount={unreadCount} />
+      <BottomNav isAuthenticated={Boolean(user)} unreadCount={unreadCount} />
     </div>
   );
 }

@@ -1,8 +1,10 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { AdminRoute } from './components/AdminRoute';
 import { AppLayout } from './components/AppLayout';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import { AuthProvider } from './hooks/useAuth';
 import { ToastProvider } from './hooks/useToast';
+import { AdminPage } from './pages/AdminPage';
 import { AuthPage } from './pages/AuthPage';
 import { BrowsePage } from './pages/BrowsePage';
 import { ChatPage } from './pages/ChatPage';
@@ -21,22 +23,69 @@ export default function App() {
           <Routes>
             <Route path="/auth" element={<AuthPage />} />
 
-            <Route
-              element={
-                <ProtectedRoute>
-                  <AppLayout />
-                </ProtectedRoute>
-              }
-            >
+            {/* Public browsing shell: Home, Browse, and Item Detail are open to guests */}
+            <Route element={<AppLayout />}>
               <Route path="/" element={<HomePage />} />
               <Route path="/browse" element={<BrowsePage />} />
-              <Route path="/report/lost" element={<ReportPage type="lost" />} />
-              <Route path="/report/found" element={<ReportPage type="found" />} />
               <Route path="/items/:itemId" element={<ItemDetailPage />} />
-              <Route path="/items/:itemId/edit" element={<EditItemPage />} />
-              <Route path="/my-posts" element={<MyPostsPage />} />
-              <Route path="/messages" element={<MessagesPage />} />
-              <Route path="/messages/:convId" element={<ChatPage />} />
+
+              {/* Protected routes: require signed-in & verified university account */}
+              <Route
+                path="/report/lost"
+                element={
+                  <ProtectedRoute requireVerified>
+                    <ReportPage type="lost" />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/report/found"
+                element={
+                  <ProtectedRoute requireVerified>
+                    <ReportPage type="found" />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/items/:itemId/edit"
+                element={
+                  <ProtectedRoute requireVerified>
+                    <EditItemPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/my-posts"
+                element={
+                  <ProtectedRoute>
+                    <MyPostsPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/messages"
+                element={
+                  <ProtectedRoute>
+                    <MessagesPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/messages/:convId"
+                element={
+                  <ProtectedRoute requireVerified>
+                    <ChatPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/admin"
+                element={
+                  <AdminRoute>
+                    <AdminPage />
+                  </AdminRoute>
+                }
+              />
             </Route>
 
             <Route path="*" element={<Navigate to="/" replace />} />
