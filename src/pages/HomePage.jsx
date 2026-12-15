@@ -38,7 +38,7 @@ export function HomePage() {
   }, [reloadKey]);
 
   const visibleItems = useMemo(
-    () => items.filter((item) => !item.hidden && !item.isSample && !isItemArchived(item)),
+    () => items.filter((item) => !item.hidden && !isItemArchived(item)),
     [items]
   );
 
@@ -49,7 +49,7 @@ export function HomePage() {
       (item) => item.status === 'lost' || item.status === 'found'
     ).length;
     const returnedCount = items.filter(
-      (item) => !item.hidden && !item.isSample && item.status === 'returned'
+      (item) => !item.hidden && item.status === 'returned'
     ).length;
     return [
       { label: 'Reported', value: visibleItems.length, caption: 'Campus posts' },

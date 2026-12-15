@@ -33,7 +33,7 @@ export function BrowsePage() {
   const [locationFilter, setLocationFilter] = useState(searchParams.get('location') || '');
   const [dateFilter, setDateFilter] = useState(searchParams.get('date') || '');
   const [showArchived, setShowArchived] = useState(false);
-  const [includeSample, setIncludeSample] = useState(false);
+  const [includeSample, setIncludeSample] = useState(true);
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
 
   useEffect(() => {
@@ -96,7 +96,7 @@ export function BrowsePage() {
   const baseVisibleItems = useMemo(() => {
     return items.filter((item) => {
       if (item.hidden) return false;
-      if (item.isSample && !(isAdmin && includeSample)) return false;
+      if (item.isSample && isAdmin && !includeSample) return false;
       if (!showArchived && isItemArchived(item)) return false;
       return true;
     });
