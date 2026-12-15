@@ -2,56 +2,75 @@
 
 ## 1. Architecture Overview
 
-Campus Lost & Found is a single-page application (SPA) built with **Vite + React 19 + React Router 7** on the frontend and **Firebase (Modular Web SDK v11)** on the backend, hosted on **Vercel**.
+Campus Lost & Found is a single-page application (SPA) built with **Vite + React 19 + React Router 7** on the frontend and **Firebase (Modular Web SDK v11)** on the backend, deployed on **Vercel**.
 
 ```text
 campus-lost-and-found/
 ├── .env                        # Local Firebase credentials (git-ignored)
-├── .env.example                # Environment variable template
-├── .firebaserc                 # Default Firebase project alias
+├── .env.example                # Environment variable template (incl. VITE_ALLOWED_EMAIL_DOMAIN)
+├── .firebaserc                 # Default Firebase project alias (campus-lost-and-found-30892)
 ├── firebase.json               # Emulator, Firestore, Storage, Hosting config
-├── firestore.rules             # Cloud Firestore security rules
+├── firestore.rules             # Cloud Firestore security rules (isCampusUser, isAdmin, public items)
 ├── firestore.indexes.json      # Composite index definitions
-├── storage.rules               # Firebase Storage security rules
+├── storage.rules               # Firebase Storage security rules (isCampusUser, image/* <= 5MB)
 ├── vercel.json                 # Vercel SPA rewrite rules
 ├── docs/
 │   ├── HCI_PROJECT_REPORT.md   # Academic HCI project report
 │   └── TECHNICAL_DOCUMENTATION.md
 └── src/
     ├── firebase.js             # Firebase app, Auth, Firestore, Storage & Emulator setup
-    ├── App.jsx                 # Route tree & Auth/Toast providers
+    ├── App.jsx                 # Route tree (public, protected, admin) & Auth/Toast providers
     ├── main.jsx                # App bootstrap & global stylesheet imports
     ├── constants/
     │   ├── campusData.js       # 8 categories & 4 status definitions
-    │   └── locations.js        # 9 campus LOCATIONS, formatLocation(), sanitizeLocationDetail()
+    │   └── locations.js        # 12 campus LOCATIONS, formatLocation(), sanitizeLocationDetail()
     ├── utils/
-    │   └── errorMessages.js    # Plain-language auth/Firestore errors, getFirstName(), date helpers
+    │   ├── archiving.js        # ARCHIVE_AFTER_DAYS (60), RETURNED_ARCHIVE_DAYS (14), isItemArchived()
+    │   ├── errorMessages.js    # Plain-language auth/Firestore errors, getFirstName(), date/time helpers
+    │   ├── matching.js         # Pure rule-based possible-match scorer (threshold >= 4, top 3)
+    │   ├── matching.test.js    # Vitest unit tests for matching.js (4/4 passing)
+    │   ├── navigation.js       # sanitizeReturnTo() internal-path guard
+    │   └── unreadMessages.js   # Per-conversation read tracking for unread badge & toasts
     ├── hooks/
-    │   ├── useAuth.jsx         # Auth context, onAuthStateChanged, refreshUser, manualLogout flag
+    │   ├── useAdmin.js         # Reads admins/{uid} to determine admin role
+    │   ├── useAuth.jsx         # Auth context, onAuthStateChanged, isVerified, isCampusEmail
     │   ├── useOnlineStatus.js  # Browser online/offline listener
     │   └── useToast.jsx        # Accessible aria-live="polite" toast queue
     ├── services/
-    │   ├── authService.js      # registerUser, loginUser, logoutUser
-    │   ├── itemsService.js     # Realtime item subscriptions & CRUD
+    │   ├── authService.js      # signInWithCampusGoogle() (@acity.edu.gh), domain checks, logoutUser()
+    │   ├── itemsService.js     # Realtime item subscriptions, scoped match query, CRUD, archive/renew
     │   ├── messagesService.js  # Deterministic thread IDs & realtime messaging
-    │   ├── storageService.js   # uploadImage(file) with client-side JPEG fallback
-    │   └── seedService.js      # 8 sample campus items with inline SVG placeholders
+    │   ├── reportsService.js   # Report-a-post creation (1 per user per item) & admin moderation
+    │   ├── storageService.js   # uploadImage(file) with client-side JPEG fallback (< 300KB)
+    │   └── seedService.js      # Seeds 8 realistic demo items + 1 open sample report
     ├── components/
     │   ├── ui/                 # ActionCard, Button, Chip, EmptyState, HighlightCard, PageHero, StatCard
-    │   ├── AppLayout.jsx       # Sticky Header + main landmark + Floating BottomNav
-    │   ├── BottomNav.jsx       # 4-item floating pill navigation
+    │   ├── AdminRoute.jsx      # Route guard requiring signed-in admin
+    │   ├── AppLayout.jsx       # Sticky Header + main landmark + live message listener + Floating BottomNav
+    │   ├── BottomNav.jsx       # Floating pill nav (4 items signed-in w/ unread badge; 3 items guest)
     │   ├── CategoryGrid.jsx    # 8-option category radio grid
-    │   ├── ConfirmDialog.jsx   # Native <dialog> confirmation modal
-    │   ├── Header.jsx          # Logo, user first name, Log out button
+    │   ├── ConfirmDialog.jsx   # Native <dialog> confirmation modal (initial focus on Cancel)
+    │   ├── Header.jsx          # Logo, Admin link (admins only), first name, Log out / Sign in
     │   ├── Icons.jsx           # Unified lucide-react icon wrapper
-    │   ├── ItemCard.jsx        # Item card + ItemCardSkeleton
-    │   ├── ItemForm.jsx        # Shared Lost / Found / Edit form with validation
+    │   ├── ItemCard.jsx        # Item card (with status, security-office, archived & sample badges) + Skeleton
+    │   ├── ItemForm.jsx        # Shared Lost / Found / Edit form with validation & photo privacy hint
     │   ├── Logo.jsx            # Swappable brand tile & wordmark
     │   ├── OfflineBanner.jsx   # Offline/network error banner with Retry
-    │   ├── ProtectedRoute.jsx  # Route guard for authenticated users
-    │   └── StatusBadge.jsx     # Dot + icon + text status pill
-    ├── pages/                  # AuthPage, HomePage, BrowsePage, ReportPage, EditItemPage,
-    │                           # ItemDetailPage, MyPostsPage, MessagesPage, ChatPage
+    │   ├── ProtectedRoute.jsx  # Route guard saving safe returnTo path
+    │   ├── ReportPostDialog.jsx# Native <dialog> for reporting a post (4 reasons + 200-char note)
+    │   ├── StatusBadge.jsx     # Dot + icon + text status pill
+    │   └── VerificationBanner.jsx # Banner if an account is unverified
+    ├── pages/
+    │   ├── AdminPage.jsx       # Reports, Held at security office, Archived tabs + Seed Demo Items
+    │   ├── AuthPage.jsx        # Single-button Academic City Google Sign-In + Act 843 notice
+    │   ├── BrowsePage.jsx      # Search, collapsible mobile filters, 12 locations, archived/sample toggles
+    │   ├── ChatPage.jsx        # Real-time 1:1 thread with item location & live StatusBadge header
+    │   ├── EditItemPage.jsx    # Prefilled owner edit form
+    │   ├── HomePage.jsx        # Hero, subgrid StatCard, ActionCards, HighlightCard, recent reports
+    │   ├── ItemDetailPage.jsx  # Full details, Possible Matches, WhatsApp share, Report post, owner actions
+    │   ├── MessagesPage.jsx    # Real-time conversation inbox with unread indicators & timestamps
+    │   ├── MyPostsPage.jsx     # Owner stats, inline status dropdown, match count, Renew, Edit, Delete
+    │   └── ReportPage.jsx      # Report Lost & Report Found (with security-office handover flag)
     └── styles/                 # tokens.css, global.css, components.css, pages.css
 ```
 
@@ -61,16 +80,17 @@ campus-lost-and-found/
 
 | Route | Component | Access | Purpose |
 | :--- | :--- | :--- | :--- |
-| `/auth` | `AuthPage` | Public (redirects to `/` if signed in) | Sign in or create account |
-| `/` | `HomePage` | Protected | Dashboard stats, quick report actions, latest found spotlight |
-| `/browse` | `BrowsePage` | Protected | Search, filter (type, category, location, date), and item grid |
-| `/report/lost` | `ReportPage` (`type="lost"`) | Protected | Report a lost item |
-| `/report/found` | `ReportPage` (`type="found"`) | Protected | Report a found item (photo encouraged) |
-| `/items/:itemId` | `ItemDetailPage` | Protected | Full item details, owner controls, or "Message" CTA |
+| `/auth` | `AuthPage` | Public (redirects to `returnTo` or `/` if signed in) | Academic City Google Sign-In (`@acity.edu.gh`) |
+| `/` | `HomePage` | Public | Dashboard stats, quick report actions, latest found spotlight, recent items |
+| `/browse` | `BrowsePage` | Public | Search, collapsible mobile filters, category/location/date/archived filters |
+| `/items/:itemId` | `ItemDetailPage` | Public | Full item details, WhatsApp share; Message / Report / owner actions require sign-in |
+| `/report/lost` | `ReportPage` (`type="lost"`) | Protected (`@acity.edu.gh`) | Report a lost item |
+| `/report/found` | `ReportPage` (`type="found"`) | Protected (`@acity.edu.gh`) | Report a found item (photo encouraged, security-office handover option) |
 | `/items/:itemId/edit` | `EditItemPage` | Protected (owner only) | Edit existing post |
-| `/my-posts` | `MyPostsPage` | Protected | User's own posts with status update, edit, and delete |
-| `/messages` | `MessagesPage` | Protected | Real-time list of user's conversations |
-| `/messages/:convId` | `ChatPage` | Protected (participants only) | Real-time 1:1 chat thread |
+| `/my-posts` | `MyPostsPage` | Protected (`@acity.edu.gh`) | User's own posts with status update, match counts, renew, edit, and delete |
+| `/messages` | `MessagesPage` | Protected (`@acity.edu.gh`) | Real-time list of user's conversations with unread indicators |
+| `/messages/:convId` | `ChatPage` | Protected (participants only) | Real-time 1:1 chat thread with timestamps and item `StatusBadge` |
+| `/admin` | `AdminPage` | Admin only (`AdminRoute`) | Moderation tabs: Reports, Held at security office, Archived + Seed Demo Items |
 
 ---
 
@@ -86,31 +106,50 @@ Configure `.env` locally (and Vercel Environment Variables in production) using 
 | `VITE_FIREBASE_STORAGE_BUCKET` | Firebase Storage bucket |
 | `VITE_FIREBASE_MESSAGING_SENDER_ID` | Firebase Cloud Messaging sender ID |
 | `VITE_FIREBASE_APP_ID` | Firebase Web App ID |
+| `VITE_ALLOWED_EMAIL_DOMAIN` | Allowed university Google domain (`acity.edu.gh`; also enforced in `firestore.rules` & `storage.rules`) |
 | `VITE_USE_FIREBASE_EMULATOR` | Set `"true"` only when running local Firebase emulators |
 
 ---
 
 ## 4. Key Services & Helpers
 
+### `signInWithCampusGoogle()` (`src/services/authService.js`)
+1. Launches `signInWithPopup` with `GoogleAuthProvider` configured with `{ hd: 'acity.edu.gh', prompt: 'select_account' }`.
+2. Strictly validates the domain after the last `@` case-insensitively (rejecting personal Gmail and look-alike domains such as `acity.edu.gh.evil.com`). Non-matching accounts are immediately signed out.
+3. Creates `users/{uid}` once on first sign-in so `createdAt` remains immutable.
+
 ### `uploadImage(file)` (`src/services/storageService.js`)
 1. Validates `file.type.startsWith('image/')` and `file.size <= 5MB`.
-2. Attempts `uploadBytes` + `getDownloadURL` to Firebase Storage (with a 4.5s timeout).
-3. If Storage is unavailable or unprovisioned, compresses the image on an offscreen `<canvas>` (`<= 800px` wide, JPEG quality `0.7`, stepping down if needed so base64 output is `< 300KB`) and returns the data URL string for Firestore storage.
+2. Attempts `uploadBytes` + `getDownloadURL` to Firebase Storage (4.5s timeout).
+3. Falls back to offscreen `<canvas>` JPEG compression (`<= 800px` wide, quality `0.7`, stepping down until base64 `< 300KB`) stored safely in Firestore.
 
 ### `formatLocation(item)` & `LOCATIONS` (`src/constants/locations.js`)
-- `LOCATIONS`: 9 fixed campus locations.
+- `LOCATIONS`: 12 fixed campus locations (`Hostel A`, `Hostel B`, `Student car park`, `Lecturer car park`, `Old cafeteria`, `Yellow bar`, `Wafflemania`, `Academic block`, `Presidential lounge`, `Library`, `Lecture hall`, `Other / off campus`).
 - `formatLocation(item)`: Returns `"Location · locationDetail"` when `locationDetail` is non-empty, otherwise `"Location"`.
+
+### `findPossibleMatches(targetItem, candidates)` (`src/utils/matching.js`)
+- Pure rule-based matcher: same category (`+3`), same location (`+2`), dates within 7 days (`+2`), shared meaningful title words excluding stopwords and words `< 3` chars (`+1` each). Returns top 3 open, non-hidden, non-archived opposite-type posts with score `>= 4`. Verified by `src/utils/matching.test.js` (`npx vitest run`).
 
 ### `buildConversationId(itemId, uidA, uidB)` (`src/services/messagesService.js`)
 - Returns `${itemId}_${[uidA, uidB].sort().join('_')}` so any two users discussing the same item always share one deterministic thread.
 
 ---
 
-## 5. Local Development & Deployment
+## 5. Admin Setup
 
-### Run Locally
+1. Sign in to the live app with your `@acity.edu.gh` Google account.
+2. In **Firebase Console > Authentication > Users**, copy your account's **User UID**.
+3. In **Firebase Console > Firestore Database**, create a collection named `admins` and add a document whose **Document ID** is your User UID (e.g., `{ role: "admin" }`).
+4. Reload the app — the **Admin** link appears in the header and `/admin` unlocks.
+
+---
+
+## 6. Local Development, Testing & Deployment
+
+### Run Locally & Run Unit Tests
 ```bash
 npm install
+npx vitest run
 npm run dev
 ```
 
