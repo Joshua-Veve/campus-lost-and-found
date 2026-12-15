@@ -33,12 +33,18 @@ export function getFriendlyAuthError(error) {
       return 'Firebase Authentication is not set up for this project yet. Enable Authentication in Firebase Console.';
     case 'auth/domain-not-allowed':
       return error?.allowedDomain
-        ? `Please use your Academic City email (name@${error.allowedDomain}).`
-        : 'Please use your Academic City email (name@acity.edu.gh).';
+        ? `Please sign in with your Academic City Google account (@${error.allowedDomain}).`
+        : 'Please sign in with your Academic City Google account (@acity.edu.gh).';
+    case 'auth/popup-closed-by-user':
+      return 'Sign-in popup was closed before completing. Click the button again to sign in.';
+    case 'auth/popup-blocked':
+      return 'Your browser blocked the sign-in popup. Allow popups for this site and try again.';
+    case 'auth/unauthorized-domain':
+      return 'This domain is not authorized for Google Sign-In in Firebase Console yet.';
+    case 'auth/cancelled-popup-request':
+      return 'Another sign-in window is already open. Complete it or try again.';
     case 'auth/email-not-verified':
-      return 'Please verify your Academic City email first. Check your inbox or click Resend.';
-    case 'auth/missing-first-name':
-      return 'Please enter your first name.';
+      return 'Please verify your Academic City email first.';
     default:
       if (code.includes('api-key-not-valid')) {
         return 'Firebase API key is not configured yet. Add your Firebase project config to .env (or run the local emulators) and restart the dev server.';

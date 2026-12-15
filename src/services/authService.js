@@ -1,12 +1,12 @@
 import {
-  createUserWithEmailAndPassword,
-  sendEmailVerification,
-  signInWithEmailAndPassword,
+  GoogleAuthProvider,
+  signInWithPopup,
   signOut,
   updateProfile,
 } from 'firebase/auth';
-import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
+import { doc, getDoc, serverTimestamp, setDoc } from 'firebase/firestore';
 import { auth, db } from '../firebase';
+import { getFirstName } from '../utils/errorMessages';
 
 export function getAllowedEmailDomain() {
   const raw = import.meta.env.VITE_ALLOWED_EMAIL_DOMAIN;
@@ -27,7 +27,6 @@ export function isAllowedUniversityEmail(email) {
 
 /**
  * Derives a capitalised first name from "firstname.lastname@acity.edu.gh".
- * Returns "" if the local part before "." looks empty or invalid.
  */
 export function deriveFirstNameFromEmail(email) {
   if (!email || typeof email !== 'string') return '';
@@ -40,54 +39,52 @@ export function deriveFirstNameFromEmail(email) {
   return beforeDot.charAt(0).toUpperCase() + beforeDot.slice(1).toLowerCase();
 }
 
-export async function registerUser({ firstName, email, password }) {
-  const cleanEmail = email.trim();
+/**
+ * Signs in with Google and strictly enforces the Academic City (@acity.edu.gh) domain.
+ * Users never need to create a separate password—just sign in once with their school Google account.
+ */
+export async function signInWithCampusGoogle() {
   const allowedDomain = getAllowedEmailDomain();
+  const provider = new GoogleAuthProvider();
+
+  provider.setCustomParameters({
+    ...(allowedDomain ? { hd: allowedDomain } : {}),
+    prompt: 'select_account',
+  });
+
+  const credential = await signInWithPopup(auth, provider);
+  const firebaseUser = credential.user;
+  const cleanEmail = (firebaseUser.email || '').trim().toLowerCase();
 
   if (allowedDomain && !isAllowedUniversityEmail(cleanEmail)) {
-    const err = new Error(`Please use your Academic City email (name@${allowedDomain})`);
+    await signOut(auth);
+    const err = new Error(`Please sign in with your Academic City Google account (@${allowedDomain}).`);
     err.code = 'auth/domain-not-allowed';
     err.allowedDomain = allowedDomain;
     throw err;
   }
 
-  const derived = deriveFirstNameFromEmail(cleanEmail);
-  const cleanName = (derived || firstName || '').trim();
-  if (!cleanName) {
-    const err = new Error('Please enter your first name.');
-    err.code = 'auth/missing-first-name';
-    throw err;
+  const displayName =
+    getFirstName(firebaseUser.displayName) !== 'Student'
+      ? firebaseUser.displayName.trim()
+      : deriveFirstNameFromEmail(cleanEmail) || 'Student';
+
+  if (firebaseUser.displayName !== displayName) {
+    await updateProfile(firebaseUser, { displayName });
   }
 
-  const credential = await createUserWithEmailAndPassword(auth, cleanEmail, password);
-  await updateProfile(credential.user, { displayName: cleanName });
-
-  await setDoc(doc(db, 'users', credential.user.uid), {
-    displayName: cleanName,
-    email: cleanEmail,
-    createdAt: serverTimestamp(),
-  });
-
-  await sendEmailVerification(credential.user);
-  return credential.user;
-}
-
-export async function resendVerificationEmail() {
-  if (!auth.currentUser) {
-    throw new Error('Please sign in first to resend the verification email.');
+  // Create users/{uid} once on first sign-in so createdAt remains immutable
+  const userRef = doc(db, 'users', firebaseUser.uid);
+  const existing = await getDoc(userRef);
+  if (!existing.exists()) {
+    await setDoc(userRef, {
+      displayName,
+      email: cleanEmail,
+      createdAt: serverTimestamp(),
+    });
   }
-  await sendEmailVerification(auth.currentUser);
-}
 
-export async function reloadCurrentUser() {
-  if (!auth.currentUser) return null;
-  await auth.currentUser.reload();
-  return auth.currentUser;
-}
-
-export async function loginUser({ email, password }) {
-  const credential = await signInWithEmailAndPassword(auth, email.trim(), password);
-  return credential.user;
+  return firebaseUser;
 }
 
 export async function logoutUser() {

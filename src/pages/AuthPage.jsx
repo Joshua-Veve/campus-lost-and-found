@@ -1,5 +1,5 @@
-import { ArrowRight, MailCheck, RefreshCw } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowRight } from 'lucide-react';
+import { useMemo, useState } from 'react';
 import { Link, Navigate, useLocation, useSearchParams } from 'react-router-dom';
 import { Icon } from '../components/Icons';
 import { Logo } from '../components/Logo';
@@ -7,20 +7,12 @@ import { OfflineBanner } from '../components/OfflineBanner';
 import { useAuth } from '../hooks/useAuth';
 import { useOnlineStatus } from '../hooks/useOnlineStatus';
 import { useToast } from '../hooks/useToast';
-import {
-  deriveFirstNameFromEmail,
-  getAllowedEmailDomain,
-  isAllowedUniversityEmail,
-  loginUser,
-  logoutUser,
-  registerUser,
-  resendVerificationEmail,
-} from '../services/authService';
+import { getAllowedEmailDomain, signInWithCampusGoogle } from '../services/authService';
 import { getFriendlyAuthError } from '../utils/errorMessages';
 import { sanitizeReturnTo } from '../utils/navigation';
 
 export function AuthPage() {
-  const { user, isVerified, authLoading, isFirebaseConfigured, refreshUser } = useAuth();
+  const { user, isVerified, authLoading, isFirebaseConfigured } = useAuth();
   const isOnline = useOnlineStatus();
   const { showToast } = useToast();
   const location = useLocation();
@@ -32,192 +24,27 @@ export function AuthPage() {
     return sanitizeReturnTo(location.state?.from);
   }, [searchParams, location.state?.from]);
 
-  const [mode, setMode] = useState('login'); // 'login' | 'register'
-  const [firstName, setFirstName] = useState('');
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
-
-  const [touched, setTouched] = useState({});
-  const [errors, setErrors] = useState({});
   const [formError, setFormError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
-  // Email verification screen state
-  const [cooldown, setCooldown] = useState(0);
-  const [resending, setResending] = useState(false);
-  const [checkingVerify, setCheckingVerify] = useState(false);
-
-  const firstNameRef = useRef(null);
-  const emailRef = useRef(null);
-  const passwordRef = useRef(null);
-
   const allowedDomain = getAllowedEmailDomain();
-  const derivedFirstName = deriveFirstNameFromEmail(email);
-  const needsFallbackFirstName =
-    mode === 'register' && email.includes('@') && !derivedFirstName;
-
-  useEffect(() => {
-    setFormError('');
-    setErrors({});
-    setTouched({});
-  }, [mode]);
-
-  useEffect(() => {
-    if (cooldown <= 0) return undefined;
-    const t = setTimeout(() => setCooldown((c) => c - 1), 1000);
-    return () => clearTimeout(t);
-  }, [cooldown]);
 
   if (!authLoading && user && isVerified) {
     return <Navigate to={returnTo} replace />;
   }
 
-  const validateFields = (currentMode = mode) => {
-    const next = {};
-    if (!email.trim()) {
-      next.email = 'Please enter your Academic City email address.';
-    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
-      next.email = 'Please enter a valid email address (firstname.lastname@acity.edu.gh).';
-    } else if (currentMode === 'register' && allowedDomain && !isAllowedUniversityEmail(email)) {
-      next.email = `Please use your Academic City email (name@${allowedDomain}).`;
-    }
-
-    if (currentMode === 'register' && needsFallbackFirstName && !firstName.trim()) {
-      next.firstName = 'Please enter your first name.';
-    }
-
-    if (!password) {
-      next.password = 'Please enter your password.';
-    } else if (currentMode === 'register' && password.length < 6) {
-      next.password = 'Use at least 6 characters for your password.';
-    }
-    return next;
-  };
-
-  const handleBlur = (field) => {
-    setTouched((prev) => ({ ...prev, [field]: true }));
-    setErrors(validateFields());
-  };
-
-  const handleSubmit = async (e) => {
-    e.preventDefault();
+  const handleGoogleSignIn = async () => {
     setFormError('');
-
-    const nextErrors = validateFields();
-    setErrors(nextErrors);
-    setTouched({ firstName: true, email: true, password: true });
-
-    if (Object.keys(nextErrors).length > 0) {
-      if (nextErrors.email) emailRef.current?.focus();
-      else if (nextErrors.firstName) firstNameRef.current?.focus();
-      else if (nextErrors.password) passwordRef.current?.focus();
-      return;
-    }
-
     setSubmitting(true);
     try {
-      if (mode === 'register') {
-        await registerUser({ firstName, email, password });
-        await refreshUser();
-        setCooldown(60);
-        showToast('Account created! Check your inbox for the verification link.');
-      } else {
-        await loginUser({ email, password });
-        showToast('Signed in.');
-      }
+      await signInWithCampusGoogle();
+      showToast('Signed in with your Academic City account.');
     } catch (err) {
       setFormError(getFriendlyAuthError(err));
     } finally {
       setSubmitting(false);
     }
   };
-
-  const handleResend = async () => {
-    if (cooldown > 0 || resending) return;
-    setResending(true);
-    try {
-      await resendVerificationEmail();
-      setCooldown(60);
-      showToast('Verification email sent. Check your inbox.');
-    } catch (err) {
-      showToast(getFriendlyAuthError(err), 'error');
-    } finally {
-      setResending(false);
-    }
-  };
-
-  const handleCheckVerified = async () => {
-    setCheckingVerify(true);
-    try {
-      await refreshUser();
-      showToast('Checked verification status.');
-    } catch (err) {
-      showToast(getFriendlyAuthError(err), 'error');
-    } finally {
-      setCheckingVerify(false);
-    }
-  };
-
-  // Signed in but email not verified yet -> "Check your inbox" screen
-  if (!authLoading && user && !isVerified) {
-    return (
-      <div className="auth-page">
-        <main id="main-content" className="auth-container page-enter">
-          <section className="card card--lg auth-card" aria-label="Verify your email">
-            <div className="auth-header">
-              <div className="icon-tile auth-verify-icon">
-                <MailCheck size={24} strokeWidth={2} aria-hidden="true" />
-              </div>
-              <p className="eyebrow auth-eyebrow">EMAIL VERIFICATION</p>
-              <h1 className="auth-title">Check your inbox</h1>
-              <p className="auth-subtitle">
-                We sent a verification link to <strong>{user.email}</strong>. Verify your Academic
-                City email to report items, message posters, or flag posts.
-              </p>
-            </div>
-
-            <div className="auth-verify-actions">
-              <button
-                type="button"
-                className="btn btn-primary"
-                disabled={checkingVerify}
-                onClick={handleCheckVerified}
-              >
-                <RefreshCw size={17} strokeWidth={2} aria-hidden="true" />
-                <span>{checkingVerify ? 'Checking…' : 'I have verified'}</span>
-              </button>
-
-              <button
-                type="button"
-                className="btn btn-secondary"
-                disabled={cooldown > 0 || resending}
-                onClick={handleResend}
-              >
-                {cooldown > 0
-                  ? `Resend email (${cooldown}s)`
-                  : resending
-                    ? 'Sending…'
-                    : 'Resend verification email'}
-              </button>
-
-              <Link to="/browse" className="btn btn-ghost">
-                Browse items while you wait
-              </Link>
-
-              <button
-                type="button"
-                className="btn btn-ghost"
-                onClick={() => logoutUser()}
-              >
-                Sign out and use another email
-              </button>
-            </div>
-          </section>
-        </main>
-      </div>
-    );
-  }
 
   return (
     <div className="auth-page">
@@ -227,15 +54,14 @@ export function AuthPage() {
           onRetry={() => window.location.reload()}
         />
 
-        <section className="card card--lg auth-card" aria-label="Account access">
+        <section className="card card--lg auth-card" aria-label="Academic City sign in">
           <div className="auth-header">
             <Logo to="/" size="lg" />
-            <p className="eyebrow auth-eyebrow">
-              {mode === 'login' ? 'STUDENT PORTAL · SIGN IN' : 'STUDENT PORTAL · REGISTER'}
-            </p>
+            <p className="eyebrow auth-eyebrow">ACADEMIC CITY · GOOGLE SIGN IN</p>
             <h1 className="auth-title">Campus Lost &amp; Found</h1>
             <p className="auth-subtitle">
-              Sign in with your Academic City email to post, message, or manage reports.
+              Sign in with your <strong>@{allowedDomain || 'acity.edu.gh'}</strong> Google account
+              to report items, message finders, or manage posts. No separate registration required.
             </p>
           </div>
 
@@ -243,32 +69,11 @@ export function AuthPage() {
             <div className="alert-banner alert-banner--error" role="alert">
               <Icon name="alert-circle" size={18} />
               <span>
-                Firebase is using placeholder credentials in <code>.env</code>. Paste your
-                Firebase Web App config into <code>.env</code> or run local emulators.
+                Firebase is using placeholder credentials in <code>.env</code>. Add your Firebase
+                Web App config and enable Google Sign-In in Firebase Console.
               </span>
             </div>
           )}
-
-          <div className="segmented-tabs" role="tablist" aria-label="Authentication mode">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={mode === 'login'}
-              className={`segmented-tab ${mode === 'login' ? 'is-active' : ''}`}
-              onClick={() => setMode('login')}
-            >
-              Sign in
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={mode === 'register'}
-              className={`segmented-tab ${mode === 'register' ? 'is-active' : ''}`}
-              onClick={() => setMode('register')}
-            >
-              Create account
-            </button>
-          </div>
 
           {formError && (
             <div className="alert-banner alert-banner--error" role="alert">
@@ -277,177 +82,49 @@ export function AuthPage() {
             </div>
           )}
 
-          <form onSubmit={handleSubmit} noValidate>
-            <div className="field">
-              <label htmlFor="auth-email">
-                University email <span aria-hidden="true">*</span>
-              </label>
-              {mode === 'register' && (
-                <p id="email-hint" className="field-hint">
-                  Use your @acity.edu.gh address. Only your first name is ever shown publicly.
-                </p>
-              )}
-              <input
-                ref={emailRef}
-                id="auth-email"
-                name="email"
-                type="email"
-                className="input"
-                autoComplete="username"
-                spellCheck={false}
-                autoCapitalize="none"
-                enterKeyHint="next"
-                required
-                value={email}
-                onChange={(e) => {
-                  setEmail(e.target.value);
-                  if (errors.email) setErrors((prev) => ({ ...prev, email: '' }));
-                }}
-                onBlur={() => handleBlur('email')}
-                aria-invalid={touched.email && Boolean(errors.email)}
-                aria-describedby={
-                  [
-                    mode === 'register' ? 'email-hint' : null,
-                    touched.email && errors.email ? 'email-error' : null,
-                  ]
-                    .filter(Boolean)
-                    .join(' ') || undefined
-                }
-                placeholder="firstname.lastname@acity.edu.gh"
-              />
-              {mode === 'register' && derivedFirstName && !errors.email && (
-                <p className="field-hint">
-                  Public display name: <strong>{derivedFirstName}</strong>
-                </p>
-              )}
-              {touched.email && errors.email && (
-                <p id="email-error" className="field-error">
-                  <Icon name="alert-circle" size={15} />
-                  <span>{errors.email}</span>
-                </p>
-              )}
-            </div>
+          <aside className="privacy-notice" aria-label="Privacy notice">
+            <Icon name="shield" size={18} className="privacy-notice__icon" />
+            <p className="privacy-notice__text">
+              <strong>Privacy notice:</strong> Only your first name is shown on posts and messages.
+              Your email and contact details are kept private in line with{' '}
+              <strong>Ghana&apos;s Data Protection Act, 2012 (Act 843)</strong>.
+            </p>
+          </aside>
 
-            {needsFallbackFirstName && (
-              <div className="field">
-                <label htmlFor="auth-firstname">
-                  First name <span aria-hidden="true">*</span>
-                </label>
-                <input
-                  ref={firstNameRef}
-                  id="auth-firstname"
-                  name="firstName"
-                  type="text"
-                  className="input"
-                  autoComplete="given-name"
-                  enterKeyHint="next"
-                  required
-                  value={firstName}
-                  onChange={(e) => {
-                    setFirstName(e.target.value);
-                    if (errors.firstName) setErrors((prev) => ({ ...prev, firstName: '' }));
-                  }}
-                  onBlur={() => handleBlur('firstName')}
-                  aria-invalid={touched.firstName && Boolean(errors.firstName)}
-                  aria-describedby={touched.firstName && errors.firstName ? 'firstname-error' : undefined}
-                  placeholder="e.g. Joshua"
-                />
-                {touched.firstName && errors.firstName && (
-                  <p id="firstname-error" className="field-error">
-                    <Icon name="alert-circle" size={15} />
-                    <span>{errors.firstName}</span>
-                  </p>
-                )}
-              </div>
-            )}
-
-            <div className="field">
-              <label htmlFor="auth-password">
-                Password <span aria-hidden="true">*</span>
-              </label>
-              {mode === 'register' && (
-                <p id="password-hint" className="field-hint">
-                  Minimum 6 characters.
-                </p>
-              )}
-              <div className="password-input-wrap">
-                <input
-                  ref={passwordRef}
-                  id="auth-password"
-                  name="password"
-                  type={showPassword ? 'text' : 'password'}
-                  className="input password-input-wrap__field"
-                  autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
-                  enterKeyHint="done"
-                  required
-                  minLength={mode === 'register' ? 6 : undefined}
-                  value={password}
-                  onChange={(e) => {
-                    setPassword(e.target.value);
-                    if (errors.password) setErrors((prev) => ({ ...prev, password: '' }));
-                  }}
-                  onBlur={() => handleBlur('password')}
-                  aria-invalid={touched.password && Boolean(errors.password)}
-                  aria-describedby={
-                    [
-                      mode === 'register' ? 'password-hint' : null,
-                      touched.password && errors.password ? 'password-error' : null,
-                    ]
-                      .filter(Boolean)
-                      .join(' ') || undefined
-                  }
-                />
-                <button
-                  type="button"
-                  className="password-toggle-btn"
-                  aria-pressed={showPassword}
-                  aria-label={showPassword ? 'Hide password' : 'Show password'}
-                  onClick={() => setShowPassword((prev) => !prev)}
+          <button
+            type="button"
+            className="btn btn-primary auth-submit"
+            disabled={submitting}
+            onClick={handleGoogleSignIn}
+          >
+            {submitting ? (
+              <>
+                <span className="spinner" aria-hidden="true" />
+                <span>Signing in with Google…</span>
+              </>
+            ) : (
+              <>
+                <svg
+                  width="18"
+                  height="18"
+                  viewBox="0 0 24 24"
+                  aria-hidden="true"
+                  style={{ flexShrink: 0 }}
                 >
-                  <Icon name={showPassword ? 'eye-off' : 'eye'} size={18} />
-                </button>
-              </div>
-              {touched.password && errors.password && (
-                <p id="password-error" className="field-error">
-                  <Icon name="alert-circle" size={15} />
-                  <span>{errors.password}</span>
-                </p>
-              )}
-            </div>
-
-            {mode === 'register' && (
-              <aside className="privacy-notice" aria-label="Privacy notice">
-                <Icon name="shield" size={18} className="privacy-notice__icon" />
-                <p className="privacy-notice__text">
-                  <strong>Privacy notice:</strong> Your email and contact details are kept private
-                  and never shown to other users, in line with{' '}
-                  <strong>Ghana&apos;s Data Protection Act, 2012 (Act 843)</strong>.
-                </p>
-              </aside>
+                  <path
+                    fill="currentColor"
+                    d="M21.35 11.1h-9.18v2.98h5.27c-.23 1.38-1.46 4.04-5.27 4.04-3.17 0-5.76-2.63-5.76-5.87s2.59-5.87 5.76-5.87c1.81 0 3.02.77 3.71 1.43l2.53-2.44C16.79 3.86 14.69 3 12.17 3 7.1 3 3 7.11 3 12.25s4.1 9.25 9.17 9.25c5.29 0 8.8-3.72 8.8-8.95 0-.6-.06-1.05-.14-1.45z"
+                  />
+                </svg>
+                <span>Continue with Academic City Google</span>
+                <ArrowRight size={18} strokeWidth={2} aria-hidden="true" />
+              </>
             )}
-
-            <button
-              type="submit"
-              className="btn btn-primary auth-submit"
-              disabled={submitting}
-            >
-              {submitting ? (
-                <>
-                  <span className="spinner" aria-hidden="true" />
-                  <span>{mode === 'register' ? 'Creating account…' : 'Signing in…'}</span>
-                </>
-              ) : (
-                <>
-                  <span>{mode === 'register' ? 'Create account' : 'Sign in'}</span>
-                  <ArrowRight size={18} strokeWidth={2} aria-hidden="true" />
-                </>
-              )}
-            </button>
-          </form>
+          </button>
 
           <div className="auth-guest-footer">
             <Link to="/browse" className="section-link">
-              Continue browsing without an account
+              Continue browsing without signing in
             </Link>
           </div>
         </section>
