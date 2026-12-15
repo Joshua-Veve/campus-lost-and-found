@@ -10,6 +10,17 @@ import { auth, db } from '../firebase';
 export async function registerUser({ fullName, email, password }) {
   const cleanName = fullName.trim();
   const cleanEmail = email.trim();
+  const allowedDomain = (import.meta.env.VITE_ALLOWED_EMAIL_DOMAIN || '')
+    .trim()
+    .replace(/^@/, '')
+    .toLowerCase();
+
+  if (allowedDomain && !cleanEmail.toLowerCase().endsWith(`@${allowedDomain}`)) {
+    const err = new Error(`Please use your @${allowedDomain} email address.`);
+    err.code = 'auth/domain-not-allowed';
+    err.allowedDomain = allowedDomain;
+    throw err;
+  }
 
   const credential = await createUserWithEmailAndPassword(auth, cleanEmail, password);
   await updateProfile(credential.user, { displayName: cleanName });

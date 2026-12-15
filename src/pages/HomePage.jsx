@@ -83,7 +83,7 @@ export function HomePage() {
 
       <PageHero
         eyebrow={`CAMPUS · WELCOME BACK, ${firstName.toUpperCase()}`}
-        title="Find what you lost."
+        title="Lost something? Found something?"
         subtitle="Report misplaced belongings, browse found items across campus, and message finders privately."
         action={
           <Button to="/browse" variant="primary" showArrow>

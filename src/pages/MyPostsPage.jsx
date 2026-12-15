@@ -164,7 +164,7 @@ export function MyPostsPage() {
                     </Link>
                     <button
                       type="button"
-                      className="btn btn-danger btn-compact"
+                      className="btn btn-danger-outline btn-compact"
                       aria-label={`Delete ${item.title}`}
                       onClick={() => setItemToDelete(item)}
                     >

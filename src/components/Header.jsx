@@ -17,6 +17,7 @@ export function Header({ firstName, onLogout }) {
             className="btn btn-secondary btn-compact header-logout"
             onClick={onLogout}
             aria-label="Log out"
+            title="Log out"
           >
             <LogOut size={16} strokeWidth={2} aria-hidden="true" />
             <span className="header-logout__text">Log out</span>

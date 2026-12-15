@@ -247,6 +247,19 @@ a {
   background: #991B1B;
 }
 
+.btn-danger-outline {
+  min-height: var(--control-height);
+  padding-inline: 20px;
+  background: var(--color-surface);
+  color: var(--status-lost-text);
+  border-color: var(--status-lost-dot);
+}
+
+.btn-danger-outline:hover:not(:disabled) {
+  background: var(--status-lost-bg);
+  border-color: var(--status-lost-text);
+}
+
 .btn-ghost {
   background: transparent;
   color: var(--color-text-secondary);

@@ -356,7 +356,7 @@ export function ItemForm({
           Photo {isFound ? '(strongly encouraged)' : '(optional)'}
         </label>
         <p id="photo-hint" className="field-hint">
-          JPG, PNG, or WebP up to 5MB. Automatically resized for fast campus loading.
+          JPG, PNG, or WebP up to 5MB. Avoid showing ID numbers or faces in photos.
         </p>
 
         <div className="photo-upload-box">

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { Icon } from '../components/Icons';
 import { OfflineBanner } from '../components/OfflineBanner';
+import { StatusBadge } from '../components/StatusBadge';
 import { Button } from '../components/ui/Button';
 import { EmptyState } from '../components/ui/EmptyState';
 import { formatLocation } from '../constants/locations';
@@ -159,10 +160,13 @@ export function ChatPage() {
         <div className="chat-header__info">
           <p className="eyebrow chat-eyebrow">DIRECT MESSAGE</p>
           <h1 className="chat-header__name">{otherFirstName}</h1>
-          <Link to={`/items/${conversation.itemId}`} className="chat-header__item-link">
-            Item: {conversation.itemTitle || 'View item'}
-            {chatItem?.location ? ` · ${formatLocation(chatItem)}` : ''}
-          </Link>
+          <div className="chat-header__item-meta">
+            <Link to={`/items/${conversation.itemId}`} className="chat-header__item-link">
+              Item: {conversation.itemTitle || 'View item'}
+              {chatItem?.location ? ` · ${formatLocation(chatItem)}` : ''}
+            </Link>
+            {chatItem && <StatusBadge status={chatItem.status || chatItem.type} />}
+          </div>
         </div>
       </div>
 
